@@ -8,7 +8,10 @@ import java.time.ZoneId;
 import java.util.Base64;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -54,6 +57,18 @@ class PasswordGateTest {
 
 		clock.advance(Duration.ofMinutes(45));
 		assertThat(status(gate, PASSWORD)).isNull();
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void theLogSaysOnceWhichPageClosedAndWhatToCheck(CapturedOutput output) {
+		for (int i = 0; i < PasswordGate.MAX_FAILURES + 5; i++) {
+			status(gate, "otra-clave-" + i);
+		}
+
+		// Una sola vez y sin la IP, con la pista para cuando el proxy hace que todos parezcan la misma conexión.
+		assertThat(output.getAll().split("PREPADEL_TRUSTED_PROXIES", -1)).hasSize(2);
+		assertThat(output.getAll()).contains("prepadel.test.password").doesNotContain(IP);
 	}
 
 	@Test

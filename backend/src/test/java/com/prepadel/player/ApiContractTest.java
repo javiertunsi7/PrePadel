@@ -1,23 +1,34 @@
 package com.prepadel.player;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import com.prepadel.pain.PainContext;
 import com.prepadel.pain.PainEntry;
 import com.prepadel.pain.PainEntryRepository;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +36,7 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,7 +44,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -42,14 +57,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Une las respuestas de la API con los tipos de la app (frontend/src/lib/types.ts). Recorre la API
- * hasta llenar todos los campos y escribe su forma en frontend/src/lib/api-contract.ts, que
- * `npm run build` comprueba con tsc contra types.ts. Si la forma cambia, reescribe el fichero y falla:
- * hay que revisar el cambio, ajustar types.ts si hace falta y subir los dos.
+ * Une la API con la app: escribe su forma en frontend/src/lib/api-contract.ts, que `npm run build`
+ * comprueba con tsc. Si la forma cambia, reescribe el fichero y falla: hay que revisar el cambio,
+ * ajustar la app si hace falta y subir los dos.
  *
- * Los valores se cambian por otros fijos ("texto", 0) salvo los que parecen de una lista cerrada
- * (WARMUP, HIGH_PAIN...), y de cada lista queda un ejemplo por cada forma distinta: el fichero solo
- * cambia cuando cambia la forma de la API, no el contenido.
+ * Respuestas: recorre la API hasta llenar todos los campos, y tsc comprueba que encajan con
+ * frontend/src/lib/types.ts. Los valores se cambian por otros fijos ("texto", 0) salvo los que parecen
+ * de una lista cerrada (WARMUP, HIGH_PAIN...), y de cada lista queda un ejemplo por cada forma
+ * distinta: el fichero solo cambia cuando cambia la forma de la API, no el contenido.
+ *
+ * Peticiones: de cada record que recibe un cuerpo (@RequestBody) sale su tipo en RequestBodies, y
+ * sync.ts y api.ts envían con esos tipos. Así tsc avisa si la app manda un campo que el servidor no
+ * lee, que Spring ignoraría sin dar error.
  */
 @SpringBootTest(properties = "prepadel.review.password=clave-del-fisio")
 @ActiveProfiles("test")
@@ -120,9 +139,11 @@ class ApiContractTest {
 			.content("{\"name\": \"Ana Ruiz\", \"credentials\": \"Fisioterapeuta, col. 1234\"}"));
 
 		String expected = """
-				// Generado por ApiContractTest (backend) con respuestas de verdad de la API: no se edita a mano.
-				// `npm run build` comprueba con tsc que encajan con types.ts. Solo guarda la forma: los
-				// textos y números son de relleno, y de cada lista queda un ejemplo por cada forma distinta.
+				// Generado por ApiContractTest (backend) a partir de la API de verdad: no se edita a mano.
+				// Respuestas: `npm run build` comprueba con tsc que encajan con types.ts. Solo guardan la forma:
+				// los textos y números son de relleno, y de cada lista queda un ejemplo por cada forma distinta.
+				// Peticiones: RequestBodies sale de los records Java que reciben cada cuerpo. sync.ts y api.ts
+				// envían con esos tipos, así que tsc avisa si la app manda un campo que el servidor no lee.
 				import type { Content, PlayerState, ReviewState } from './types';
 
 				export const content = %s satisfies Content;
@@ -130,7 +151,10 @@ class ApiContractTest {
 				export const me = %s satisfies PlayerState;
 
 				export const review = %s satisfies ReviewState;
-				""".formatted(sample(content), sample(me), sample(review));
+
+				/** Cuerpo que acepta cada ruta, por método y sin el /api del principio. Un campo con ? puede faltar o ir a null. */
+				export type RequestBodies = %s;
+				""".formatted(sample(content), sample(me), sample(review), requestBodies());
 		String current = Files.exists(CONTRACT)
 				? Files.readString(CONTRACT, StandardCharsets.UTF_8).replace("\r\n", "\n") : "";
 		if (!current.equals(expected)) {
@@ -256,6 +280,91 @@ class ApiContractTest {
 		else {
 			out.append(node);
 		}
+	}
+
+	/** RequestBodies: el record de cada @RequestBody, agrupado por método y por ruta (sin el /api). */
+	private String requestBodies() {
+		RequestMappingHandlerMapping mapping = context.getBean("requestMappingHandlerMapping",
+				RequestMappingHandlerMapping.class);
+		Map<String, Map<String, Class<?>>> bodies = new TreeMap<>();
+		mapping.getHandlerMethods().forEach((info, handler) -> {
+			for (MethodParameter parameter : handler.getMethodParameters()) {
+				if (!parameter.hasParameterAnnotation(RequestBody.class)) {
+					continue;
+				}
+				Set<RequestMethod> methods = info.getMethodsCondition().getMethods();
+				assertThat(methods).as("Ruta con cuerpo sin método HTTP: %s", info).isNotEmpty();
+				for (RequestMethod method : methods) {
+					for (String path : info.getPatternValues()) {
+						assertThat(path).as("Ruta con cuerpo fuera de /api").startsWith("/api/");
+						bodies.computeIfAbsent(method.name(), name -> new TreeMap<>())
+							.put(path.substring("/api".length()), parameter.getParameterType());
+					}
+				}
+			}
+		});
+		StringBuilder out = new StringBuilder("{\n");
+		bodies.forEach((method, byPath) -> {
+			out.append("  ").append(method).append(": {\n");
+			byPath.forEach((path, type) -> {
+				out.append("    '").append(path).append("': ");
+				writeType(type, "    ", out);
+				out.append(";\n");
+			});
+			out.append("  };\n");
+		});
+		return out.append('}').toString();
+	}
+
+	/** Un tipo Java de los cuerpos de petición en TypeScript. Si un record usa uno nuevo, hay que añadirlo aquí. */
+	private static void writeType(Type type, String indent, StringBuilder out) {
+		if (type == String.class || type == UUID.class || type == Instant.class) {
+			out.append("string");
+		}
+		else if (type == Integer.class || type == int.class) {
+			out.append("number");
+		}
+		else if (type == Boolean.class || type == boolean.class) {
+			out.append("boolean");
+		}
+		else if (type instanceof Class<?> enumType && enumType.isEnum()) {
+			out.append(Arrays.stream(enumType.getEnumConstants())
+				.map(constant -> "'" + ((Enum<?>) constant).name() + "'")
+				.collect(Collectors.joining(" | ")));
+		}
+		else if (type instanceof ParameterizedType map && map.getRawType() == Map.class
+				&& map.getActualTypeArguments()[0] == String.class) {
+			out.append("Record<string, ");
+			writeType(map.getActualTypeArguments()[1], indent, out);
+			out.append('>');
+		}
+		else if (type instanceof Class<?> record && record.isRecord()) {
+			String inner = indent + "  ";
+			out.append("{\n");
+			for (RecordComponent component : record.getRecordComponents()) {
+				boolean required = required(record, component);
+				out.append(inner).append(component.getName()).append(required ? ": " : "?: ");
+				writeType(component.getGenericType(), inner, out);
+				out.append(required ? ";\n" : " | null;\n");
+			}
+			out.append(indent).append('}');
+		}
+		else {
+			throw new AssertionError("No sé escribir en TypeScript el tipo " + type.getTypeName()
+					+ " de un cuerpo de petición: añádelo en ApiContractTest.writeType");
+		}
+	}
+
+	/** Un campo puede faltar o ir a null salvo que la validación lo exija o sea un primitivo (int, boolean). */
+	private static boolean required(Class<?> record, RecordComponent component) {
+		if (component.getType().isPrimitive()) {
+			return true;
+		}
+		Field field = Arrays.stream(record.getDeclaredFields())
+			.filter(candidate -> candidate.getName().equals(component.getName()))
+			.findFirst()
+			.orElseThrow();
+		return Stream.of(NotNull.class, NotBlank.class, NotEmpty.class).anyMatch(field::isAnnotationPresent);
 	}
 
 }

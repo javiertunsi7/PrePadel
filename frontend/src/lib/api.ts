@@ -1,4 +1,5 @@
-import type { Content, OnboardingAnswers, PlayerState, ReviewState, ReviewVerdict } from './types';
+import type { RequestBodies } from './api-contract';
+import type { Content, PlayerState, ReviewState, ReviewVerdict } from './types';
 
 /** El servidor ha respondido que no (4xx): reintentar la misma petición no lo arregla. */
 export class ApiError extends Error {
@@ -76,7 +77,9 @@ function post<T>(path: string, body: unknown, token?: string): Promise<T> {
 
 export const api = {
   content: () => request<Content>('/content'),
-  register: (answers: OnboardingAnswers) => post<{ token: string; state: PlayerState }>('/players', answers),
+  // Los cuerpos llevan el tipo de api-contract.ts, sacado de los records Java que los reciben.
+  register: (answers: RequestBodies['POST']['/players']) =>
+    post<{ token: string; state: PlayerState }>('/players', answers),
   me: (token: string) => request<PlayerState>('/me', {}, token),
   deleteMe: (token: string) => request<void>('/me', { method: 'DELETE' }, token),
   /** Todo lo que el servidor guarda del jugador (RGPD: acceso y portabilidad). */
@@ -104,14 +107,14 @@ export const reviewApi = {
   sign: (password: string, name: string, credentials: string) =>
     request<ReviewState>(
       '/review/reviewer',
-      { method: 'PUT', body: JSON.stringify({ name, credentials }) },
+      { method: 'PUT', body: JSON.stringify({ name, credentials } satisfies RequestBodies['PUT']['/review/reviewer']) },
       undefined,
       basic(password),
     ),
   judge: (password: string, key: string, verdict: ReviewVerdict, comment: string | null) =>
     request<ReviewState>(
       `/review/items/${encodeURIComponent(key)}`,
-      { method: 'PUT', body: JSON.stringify({ verdict, comment }) },
+      { method: 'PUT', body: JSON.stringify({ verdict, comment } satisfies RequestBodies['PUT']['/review/items/{key}']) },
       undefined,
       basic(password),
     ),

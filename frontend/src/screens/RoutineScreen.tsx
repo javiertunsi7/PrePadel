@@ -369,6 +369,9 @@ function Done({ routine }: { routine: Routine }) {
   const store = useStore();
   const { content, me } = useAppState();
   const [painLogged, setPainLogged] = useState<number | null>(null);
+  // Si la sesión cuenta se decide al terminar, con los avisos de ese momento (igual que en `sync.ts`):
+  // el dolor que se marque aquí después cambia los avisos, pero no esta sesión.
+  const [pausedAtEnd] = useState(() => pausingAlert(me?.alerts ?? [], routine.zone) !== undefined);
 
   const zone = content?.zones.find((candidate) => candidate.code === routine.zone);
   const enrollment = me?.enrollment ?? null;
@@ -386,7 +389,7 @@ function Done({ routine }: { routine: Routine }) {
       {enrollment && program && partOfProgram && (
         <div className="card card--zone done__progress">
           <strong>{program.name}</strong>
-          {pausingAlert(me?.alerts ?? [], program.zone) ? (
+          {pausedAtEnd ? (
             <span>{PAUSED_SESSION_DONE}</span>
           ) : enrollment.completed ? (
             <span>¡Programa completado!</span>

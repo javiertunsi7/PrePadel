@@ -1,3 +1,4 @@
+import type { RequestBodies } from './api-contract';
 import { highPainMessage } from './copy';
 import { pausingAlert } from './derive';
 import type { Content, Enrollment, PainAlert, PainContext, PlayerState, PushTarget } from './types';
@@ -40,68 +41,60 @@ export type Mutation =
 /** Petición al servidor para una acción. Todas devuelven el estado del jugador. */
 export type ApiRequest = { method: 'POST'; path: string; body: unknown } | { method: 'DELETE'; path: string };
 
+/**
+ * POST con el cuerpo que espera el servidor en esa ruta. `RequestBodies` sale de los records Java
+ * (api-contract.ts), así que tsc avisa de un campo mal escrito, que el servidor ignoraría sin error.
+ */
+function post<Path extends keyof RequestBodies['POST']>(path: Path, body: RequestBodies['POST'][Path]): ApiRequest {
+  return { method: 'POST', path, body };
+}
+
 export function toRequest(mutation: Mutation): ApiRequest {
   switch (mutation.kind) {
     case 'completion':
-      return {
-        method: 'POST',
-        path: '/me/completions',
-        body: { id: mutation.id, routineSlug: mutation.routineSlug, completedAt: mutation.completedAt },
-      };
+      return post('/me/completions', {
+        id: mutation.id,
+        routineSlug: mutation.routineSlug,
+        completedAt: mutation.completedAt,
+      });
     case 'pain':
-      return {
-        method: 'POST',
-        path: '/me/pain',
-        body: {
-          id: mutation.id,
-          zone: mutation.zone,
-          score: mutation.score,
-          context: mutation.context,
-          recordedAt: mutation.recordedAt,
-        },
-      };
+      return post('/me/pain', {
+        id: mutation.id,
+        zone: mutation.zone,
+        score: mutation.score,
+        context: mutation.context,
+        recordedAt: mutation.recordedAt,
+      });
     case 'enroll':
-      return {
-        method: 'POST',
-        path: '/me/enrollment',
-        body: { id: mutation.id, programSlug: mutation.programSlug, startedAt: mutation.startedAt ?? null },
-      };
+      return post('/me/enrollment', {
+        id: mutation.id,
+        programSlug: mutation.programSlug,
+        startedAt: mutation.startedAt ?? null,
+      });
     case 'match':
-      return {
-        method: 'POST',
-        path: '/me/matches',
-        body: {
-          id: mutation.matchId,
-          matchAt: mutation.matchAt,
-          weekly: mutation.weekly,
-          timeZone: mutation.timeZone,
-          subscription: mutation.subscription,
-        },
-      };
+      return post('/me/matches', {
+        id: mutation.matchId,
+        matchAt: mutation.matchAt,
+        weekly: mutation.weekly,
+        timeZone: mutation.timeZone,
+        subscription: mutation.subscription,
+      });
     case 'match-removal':
       return { method: 'DELETE', path: `/me/matches/${encodeURIComponent(mutation.matchId)}` };
     case 'reminder':
-      return {
-        method: 'POST',
-        path: '/me/reminder',
-        body: {
-          matchAt: mutation.matchAt,
-          subscription: mutation.subscription,
-          weekly: mutation.weekly ?? false,
-          timeZone: mutation.timeZone ?? null,
-        },
-      };
+      return post('/me/reminder', {
+        matchAt: mutation.matchAt,
+        subscription: mutation.subscription,
+        weekly: mutation.weekly ?? false,
+        timeZone: mutation.timeZone ?? null,
+      });
     case 'abandonment':
-      return {
-        method: 'POST',
-        path: '/me/abandonments',
-        body: {
-          id: mutation.id,
-          routineSlug: mutation.routineSlug,
-          exerciseSlug: mutation.exerciseSlug,
-          abandonedAt: mutation.abandonedAt,
-        },
-      };
+      return post('/me/abandonments', {
+        id: mutation.id,
+        routineSlug: mutation.routineSlug,
+        exerciseSlug: mutation.exerciseSlug,
+        abandonedAt: mutation.abandonedAt,
+      });
   }
 }
 

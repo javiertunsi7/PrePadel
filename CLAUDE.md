@@ -55,9 +55,10 @@ Dentro de una tarea:
   migración, añade la suya; el test dice cuál).
 - **API y app a la par.** `ApiContractTest` escribe la forma real de `/api/content`, `/api/me`
   y `/api/review` en `frontend/src/lib/api-contract.ts` (no se edita a mano) y `npm run build`
-  la compara con `types.ts`. Si cambias la API, el test reescribe el fichero y falla una vez:
-  ajusta `types.ts` y sube los dos. Los valores repetidos en Java y TypeScript los vigila
-  `backend-values.test.ts`.
+  la compara con `types.ts`. También escribe ahí `RequestBodies`, el cuerpo que acepta cada
+  petición según su record Java: `sync.ts` y `api.ts` envían con esos tipos. Si cambias la API,
+  el test reescribe el fichero y falla una vez: ajusta `types.ts` (o lo que envía la app) y sube
+  los dos. Los valores repetidos en Java y TypeScript los vigila `backend-values.test.ts`.
 - **Offline first.** Todo lo que el jugador hace debe funcionar sin cobertura: pasa por la
   cola de `frontend/src/lib/store.tsx` y `sync.ts`.
 - **Manos libres.** Voz, pitidos, cuenta atrás gigante, letra y botones grandes.
@@ -121,7 +122,8 @@ frontend/src/
 ```
 
 Despliegue: `Dockerfile`, `docker-compose.yml` (puerto 8090), `docs/despliegue.md`.
-CI: `.github/workflows/ci.yml`.
+CI: `.github/workflows/ci.yml`. Hallazgos de las revisiones del código (S1–S6, L1–L5) y su
+estado: `docs/revision-del-codigo.md`.
 
 ## Para gastar poco contexto
 

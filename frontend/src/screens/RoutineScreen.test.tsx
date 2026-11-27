@@ -13,6 +13,17 @@ const elbowLingering: PainAlert = {
   kind: 'PERSISTENT_PAIN',
   message: 'Codo: llevas días con molestias. Consulta.',
 };
+/** Programa del codo en la semana 1, con una de sus tres sesiones hecha. */
+const elbowWeek1 = {
+  programSlug: 'codo-de-padel',
+  currentWeek: 1,
+  totalWeeks: 2,
+  sessionsDoneThisWeek: 1,
+  sessionsPerWeek: 3,
+  routineSlug: 'codo-semana-1',
+  completed: false,
+  startedAt: '2026-11-01T10:00:00Z',
+};
 
 function renderRoutine(store: AppStore, slug: string) {
   return renderApp(
@@ -176,17 +187,7 @@ describe('pantalla de rutina', () => {
 
   it('una sesión hecha igualmente con el programa en pausa dice al final que no cuenta', async () => {
     const user = userEvent.setup();
-    const enrollment = {
-      programSlug: 'codo-de-padel',
-      currentWeek: 1,
-      totalWeeks: 2,
-      sessionsDoneThisWeek: 1,
-      sessionsPerWeek: 3,
-      routineSlug: 'codo-semana-1',
-      completed: false,
-      startedAt: '2026-11-01T10:00:00Z',
-    };
-    renderRoutine(await storeWithState(playerState({ enrollment, alerts: [elbowStop] })), 'codo-semana-1');
+    renderRoutine(await storeWithState(playerState({ enrollment: elbowWeek1, alerts: [elbowStop] })), 'codo-semana-1');
 
     await user.click(screen.getByRole('button', { name: 'Empezar' }));
     await user.click(screen.getByRole('button', { name: 'Sí, empezar igualmente' }));
@@ -196,6 +197,64 @@ describe('pantalla de rutina', () => {
     await user.click(skip); // -> final
 
     expect(await screen.findByRole('heading', { name: '¡Rutina hecha!' })).toBeInTheDocument();
+    expect(screen.getByText('Programa en pausa por el dolor: esta sesión no cuenta.')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /sesiones esta semana/ })).not.toBeInTheDocument();
+  });
+
+  it('una sesión que ha contado sigue contando aunque después se marque un dolor que pide parar', async () => {
+    const user = userEvent.setup();
+    const before = playerState({ enrollment: elbowWeek1 });
+    const counted = { ...elbowWeek1, sessionsDoneThisWeek: 2 };
+    // Como el servidor: la sesión cuenta y el 8 que se marca después abre el aviso de para y consulta.
+    const api = fakeApi({
+      register: vi.fn(async () => ({ token: 'token-de-prueba', state: before })),
+      me: vi.fn(async () => before),
+      send: vi.fn(async (_token: string, path: string) =>
+        playerState({ enrollment: counted, alerts: path === '/me/pain' ? [elbowStop] : [] }),
+      ),
+    });
+    renderRoutine(await registeredStore(api), 'codo-semana-1');
+
+    await user.click(screen.getByRole('button', { name: 'Empezar' }));
+    const skip = screen.getByRole('button', { name: 'Saltar al siguiente ejercicio' });
+    await user.click(skip); // cuenta atrás -> ejercicio 1
+    await user.click(skip); // -> ejercicio 2
+    await user.click(skip); // -> final
+    expect(await screen.findByRole('img', { name: '2 de 3 sesiones esta semana' })).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Dolor en Codo' })).getByRole('radio', { name: /^8 de 10/ }));
+    await vi.waitFor(() =>
+      expect(api.send).toHaveBeenCalledWith('token-de-prueba', '/me/pain', expect.objectContaining({ score: 8 })),
+    );
+
+    expect(screen.getByRole('img', { name: '2 de 3 sesiones esta semana' })).toBeInTheDocument();
+    expect(screen.queryByText('Programa en pausa por el dolor: esta sesión no cuenta.')).not.toBeInTheDocument();
+  });
+
+  it('una sesión hecha con el programa en pausa no pasa a contar si después se marca que el dolor ha bajado', async () => {
+    const user = userEvent.setup();
+    const paused = playerState({ enrollment: elbowWeek1, alerts: [elbowStop] });
+    // Como el servidor: la sesión no cuenta y el 2 que se marca después quita el aviso.
+    const api = fakeApi({
+      register: vi.fn(async () => ({ token: 'token-de-prueba', state: paused })),
+      me: vi.fn(async () => paused),
+      send: vi.fn(async (_token: string, path: string) => (path === '/me/pain' ? { ...paused, alerts: [] } : paused)),
+    });
+    renderRoutine(await registeredStore(api), 'codo-semana-1');
+
+    await user.click(screen.getByRole('button', { name: 'Empezar' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, empezar igualmente' }));
+    const skip = screen.getByRole('button', { name: 'Saltar al siguiente ejercicio' });
+    await user.click(skip); // cuenta atrás -> ejercicio 1
+    await user.click(skip); // -> ejercicio 2
+    await user.click(skip); // -> final
+    expect(await screen.findByText('Programa en pausa por el dolor: esta sesión no cuenta.')).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Dolor en Codo' })).getByRole('radio', { name: /^2 de 10/ }));
+    await vi.waitFor(() =>
+      expect(api.send).toHaveBeenCalledWith('token-de-prueba', '/me/pain', expect.objectContaining({ score: 2 })),
+    );
+
     expect(screen.getByText('Programa en pausa por el dolor: esta sesión no cuenta.')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /sesiones esta semana/ })).not.toBeInTheDocument();
   });

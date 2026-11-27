@@ -55,7 +55,8 @@ por ejemplo `203\.0\.113\.\d+` si usa las 203.0.113.x. Nunca `.*` ni rangos de m
 puede añadir IP inventadas a esa cabecera, y si la app se fía de ellas se salta los topes.
 
 Si el registro de la app dice «Tope de altas alcanzado» mientras se apuntan jugadores normales
-(en un club, por ejemplo), es lo primero que hay que revisar.
+(en un club, por ejemplo), o «Tope de contraseñas alcanzado» cuando ni el fisio ni tú os habéis
+equivocado tantas veces, es lo primero que hay que revisar.
 
 ## Probarlo en tu equipo igual que en producción
 
@@ -81,7 +82,11 @@ Elige una región de la Unión Europea: el registro de dolor es un dato de salud
 
 1. Crea la base de datos PostgreSQL y apunta servidor, puerto, nombre, usuario y contraseña.
 2. Crea el servicio web a partir de este repositorio de GitHub (el `Dockerfile` está en la raíz).
-3. Define las tres variables de entorno de la tabla.
+3. Define las variables de entorno de la tabla: las tres de la base de datos y las opcionales
+   que vayas a usar. Mira también en la documentación del alojamiento desde qué IP llega su
+   proxy HTTPS: si es pública, define `PREPADEL_TRUSTED_PROXIES` (ver
+   [La IP de cada jugador](#la-ip-de-cada-jugador)). Sin ella, cualquiera que falle 10
+   contraseñas cierra el panel y `/revision` a todo el mundo durante una hora.
 4. Indica `/actuator/health` como comprobación de salud.
 5. Asigna el dominio. El HTTPS lo pone el alojamiento; la app instalable (PWA) no funciona sin él.
 6. Comprueba que `https://tu-dominio/actuator/health` responde `UP` y abre la web.

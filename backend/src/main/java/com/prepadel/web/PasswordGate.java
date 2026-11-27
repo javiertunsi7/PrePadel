@@ -34,12 +34,13 @@ public final class PasswordGate {
 	/** Quien sabe la contraseña se equivoca alguna vez al teclearla, no diez veces en una hora. */
 	static final int MAX_FAILURES = 10;
 
+	private final String setting;
 	private final byte[] password;
 	private final boolean browserPrompt;
 	private final HourlyCounter failures;
 
 	/**
-	 * @param setting       nombre de la propiedad, para explicar en el log por qué la página no existe
+	 * @param setting       nombre de la propiedad, para que el log diga de qué página habla
 	 * @param browserPrompt true si el navegador debe pedir la contraseña con su ventana propia
 	 *                      (página que se abre directamente); false si la pide la app
 	 */
@@ -54,6 +55,7 @@ public final class PasswordGate {
 					MIN_LENGTH);
 			configured = "";
 		}
+		this.setting = setting;
 		this.password = configured.getBytes(StandardCharsets.UTF_8);
 		this.browserPrompt = browserPrompt;
 		this.failures = new HourlyCounter(clock);
@@ -74,8 +76,13 @@ public final class PasswordGate {
 		if (MessageDigest.isEqual(password, passwordFrom(authorization))) {
 			return;
 		}
-		if (authorization != null) {
-			failures.add(client); // sin cabecera no es un intento: así llega el navegador antes de pedirla
+		// Sin cabecera no es un intento: así llega el navegador antes de pedirla.
+		if (authorization != null && failures.add(client) == MAX_FAILURES) {
+			// Una vez por conexión y hora, y sin la IP. Si deja fuera a quien no se ha equivocado, lo más
+			// probable es que el servidor vea a todos con la IP del proxy del alojamiento.
+			log.warn("Tope de contraseñas alcanzado ({} equivocadas en una hora) para {} en una conexión, que no "
+					+ "entra durante una hora. Si deja fuera a quien no se ha equivocado, revisa "
+					+ "PREPADEL_TRUSTED_PROXIES (docs/despliegue.md)", MAX_FAILURES, setting);
 		}
 		if (browserPrompt) {
 			response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"PrePadel\", charset=\"UTF-8\"");

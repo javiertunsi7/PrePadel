@@ -25,20 +25,20 @@ huella de esa clave, con la que no se puede reconstruir.
 | Rutinas que dejas a medias con el botón "Salir" y en qué ejercicio | Saber qué ejercicios hay que mejorar |
 | Fecha y versión del consentimiento que aceptaste | Poder demostrar que lo diste |
 | El club cuyo enlace usaste para abrir la app, solo si llegaste así | Contar cuántos jugadores de cada club usan la app |
-| Hora de tu próximo partido y la dirección de notificaciones de tu móvil, solo si aceptas los avisos | Avisarte 30 minutos antes aunque tengas la app cerrada |
+| Hora de cada partido que apuntes (hasta 4), si se repite cada semana y la dirección de notificaciones de tu móvil, solo si aceptas los avisos | Avisarte 30 minutos antes de cada uno aunque tengas la app cerrada |
 
 En tu móvil, y solo ahí, se guarda además si quieres la voz activada.
 
 **Avisos del partido.** Si das permiso de notificaciones, tu navegador crea una dirección de
-avisos para tu móvil y la app la envía al servidor junto con la hora del partido. Cuando
-llega la hora, el servidor manda el aviso al servicio de notificaciones de tu navegador
-(Google si usas Chrome o Android, Apple si usas iPhone, Mozilla si usas Firefox), que lo
-entrega en tu móvil. El aviso va cifrado: ese servicio no puede leer el texto, que además no
-lleva ningún dato tuyo ni de dolor. La hora del partido y la dirección se borran del servidor
-24 horas después del partido, al quitar el partido en la app o al borrar tu cuenta. Si
-marcas que juegas todas las semanas, se guardan también la zona horaria de tu móvil (para
-mantener la hora al cambiar el horario de verano) y se conservan hasta que dejes de pedir el
-aviso o borres tu cuenta.
+avisos para tu móvil y la app la envía al servidor junto con la hora de cada partido que
+apuntes (hasta 4 a la vez). Cuando llega la hora, el servidor manda el aviso al servicio de
+notificaciones de tu navegador (Google si usas Chrome o Android, Apple si usas iPhone, Mozilla
+si usas Firefox), que lo entrega en tu móvil. El aviso va cifrado: ese servicio no puede leer
+el texto, que además no lleva ningún dato tuyo ni de dolor. Cada partido, con esa dirección,
+se borra del servidor 24 horas después de jugarlo, al quitarlo en la app o al borrar tu
+cuenta. Si marcas que un partido se repite todas las semanas, se guarda también la zona
+horaria de tu móvil (para mantener la hora al cambiar el horario de verano), y ese partido se
+conserva hasta que lo quites, dejes de permitir las notificaciones o borres tu cuenta.
 
 Tu dirección IP se usa unos instantes para evitar abusos (un máximo de altas por conexión y
 hora). Se mantiene en la memoria del servidor como mucho una hora y no se guarda en la base de

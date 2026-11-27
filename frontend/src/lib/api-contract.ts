@@ -1,6 +1,8 @@
-// Generado por ApiContractTest (backend) con respuestas de verdad de la API: no se edita a mano.
-// `npm run build` comprueba con tsc que encajan con types.ts. Solo guarda la forma: los
-// textos y números son de relleno, y de cada lista queda un ejemplo por cada forma distinta.
+// Generado por ApiContractTest (backend) a partir de la API de verdad: no se edita a mano.
+// Respuestas: `npm run build` comprueba con tsc que encajan con types.ts. Solo guardan la forma:
+// los textos y números son de relleno, y de cada lista queda un ejemplo por cada forma distinta.
+// Peticiones: RequestBodies sale de los records Java que reciben cada cuerpo. sync.ts y api.ts
+// envían con esos tipos, así que tsc avisa si la app manda un campo que el servidor no lee.
 import type { Content, PlayerState, ReviewState } from './types';
 
 export const content = {
@@ -488,3 +490,71 @@ export const review = {
     'texto',
   ],
 } satisfies ReviewState;
+
+/** Cuerpo que acepta cada ruta, por método y sin el /api del principio. Un campo con ? puede faltar o ir a null. */
+export type RequestBodies = {
+  POST: {
+    '/me/abandonments': {
+      id: string;
+      routineSlug: string;
+      exerciseSlug: string;
+      abandonedAt?: string | null;
+    };
+    '/me/completions': {
+      id: string;
+      routineSlug: string;
+      completedAt?: string | null;
+    };
+    '/me/enrollment': {
+      id?: string | null;
+      programSlug: string;
+      startedAt?: string | null;
+    };
+    '/me/matches': {
+      id: string;
+      matchAt: string;
+      subscription: {
+        endpoint: string;
+        p256dh: string;
+        auth: string;
+      };
+      weekly?: boolean | null;
+      timeZone?: string | null;
+    };
+    '/me/pain': {
+      id: string;
+      zone: string;
+      score: number;
+      context?: 'ONBOARDING' | 'POST_MATCH' | 'CHECK_IN' | null;
+      recordedAt?: string | null;
+    };
+    '/me/reminder': {
+      matchAt?: string | null;
+      subscription?: {
+        endpoint: string;
+        p256dh: string;
+        auth: string;
+      } | null;
+      weekly?: boolean | null;
+      timeZone?: string | null;
+    };
+    '/players': {
+      age: number;
+      weeklyHours: number;
+      level: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
+      discomfort: Record<string, number>;
+      healthDataConsent: boolean;
+      club?: string | null;
+    };
+  };
+  PUT: {
+    '/review/items/{key}': {
+      verdict: 'APPROVED' | 'CHANGES';
+      comment?: string | null;
+    };
+    '/review/reviewer': {
+      name?: string | null;
+      credentials?: string | null;
+    };
+  };
+};
