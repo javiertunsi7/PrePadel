@@ -15,6 +15,7 @@ import com.jayway.jsonpath.JsonPath;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -318,6 +319,21 @@ class MatchReminderTest {
 					 "subscription": {"endpoint": "%sx", "p256dh": "a", "auth": "b"}}
 					""".formatted(UUID.randomUUID(), Instant.now().plus(Duration.ofMinutes(10)), ENDPOINT)))
 			.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	@Timeout(1)
+	void aWeeklyMatchFromLongAgoJumpsStraightToItsNextDate() {
+		// Domingos a las 19:00 en Madrid, con una fecha guardada de hace un millón de años:
+		// recorrerlas semana a semana tardaría muchos segundos.
+		ZonedDateTime nextSunday = ZonedDateTime.of(2026, 11, 29, 19, 0, 0, 0, MADRID);
+		MatchReminder reminder = new MatchReminder(UUID.randomUUID(), UUID.randomUUID(), ENDPOINT + "antiguo", "a",
+				"b", nextSunday.minusWeeks(52_000_000).toInstant(), true, MADRID);
+
+		reminder.rollToNextWeekAfter(Instant.parse("2026-11-23T10:00:00Z"));
+
+		assertThat(reminder.getMatchAt().atZone(MADRID)).isEqualTo(nextSunday);
+		assertThat(reminder.getSentAt()).isNull();
 	}
 
 	@Test

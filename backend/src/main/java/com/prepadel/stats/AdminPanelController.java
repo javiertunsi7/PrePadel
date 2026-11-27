@@ -7,13 +7,12 @@ import com.prepadel.stats.RetentionStats.AbandonedExercise;
 import com.prepadel.stats.RetentionStats.ClubRetention;
 import com.prepadel.web.PasswordGate;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.HtmlUtils;
@@ -38,25 +37,23 @@ public class AdminPanelController {
 	public AdminPanelController(RetentionStatsService statsService,
 			@Value("${prepadel.admin.password:}") String password) {
 		this.statsService = statsService;
-		this.gate = new PasswordGate(password, true);
+		this.gate = new PasswordGate("prepadel.admin.password", password, true);
 	}
 
 	@GetMapping("/stats")
-	public RetentionStats stats(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
-			HttpServletResponse response) {
-		authorize(authorization, response);
+	public RetentionStats stats(HttpServletRequest request, HttpServletResponse response) {
+		authorize(request, response);
 		return statsService.stats();
 	}
 
 	@GetMapping(value = "/panel", produces = MediaType.TEXT_HTML_VALUE + ";charset=UTF-8")
-	public String panel(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
-			HttpServletResponse response) {
-		authorize(authorization, response);
+	public String panel(HttpServletRequest request, HttpServletResponse response) {
+		authorize(request, response);
 		return html(statsService.stats());
 	}
 
-	private void authorize(String authorization, HttpServletResponse response) {
-		gate.check(authorization, response);
+	private void authorize(HttpServletRequest request, HttpServletResponse response) {
+		gate.check(request, response);
 	}
 
 	private static String html(RetentionStats stats) {

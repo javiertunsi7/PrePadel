@@ -4,18 +4,17 @@ import com.prepadel.review.ReviewItem.Verdict;
 import com.prepadel.review.ReviewService.ReviewView;
 import com.prepadel.web.PasswordGate;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -39,27 +38,26 @@ public class ReviewController {
 	public ReviewController(ReviewService service, @Value("${prepadel.review.password:}") String password) {
 		this.service = service;
 		// La contraseña la pide la propia pantalla, no la ventana del navegador.
-		this.gate = new PasswordGate(password, false);
+		this.gate = new PasswordGate("prepadel.review.password", password, false);
 	}
 
 	@GetMapping
-	public ReviewView view(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
-			HttpServletResponse response) {
-		gate.check(authorization, response);
+	public ReviewView view(HttpServletRequest httpRequest, HttpServletResponse response) {
+		gate.check(httpRequest, response);
 		return service.view();
 	}
 
 	@PutMapping("/reviewer")
-	public ReviewView sign(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
-			HttpServletResponse response, @Valid @RequestBody SignRequest request) {
-		gate.check(authorization, response);
+	public ReviewView sign(HttpServletRequest httpRequest, HttpServletResponse response,
+			@Valid @RequestBody SignRequest request) {
+		gate.check(httpRequest, response);
 		return service.sign(request.name(), request.credentials());
 	}
 
 	@PutMapping("/items/{key}")
-	public ReviewView judge(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
-			HttpServletResponse response, @PathVariable String key, @Valid @RequestBody JudgeRequest request) {
-		gate.check(authorization, response);
+	public ReviewView judge(HttpServletRequest httpRequest, HttpServletResponse response, @PathVariable String key,
+			@Valid @RequestBody JudgeRequest request) {
+		gate.check(httpRequest, response);
 		return service.judge(key, request.verdict(), request.comment());
 	}
 

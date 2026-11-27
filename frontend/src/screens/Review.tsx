@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ExerciseSheet, ExerciseThumb, type ExerciseInfo } from '../components/ExerciseSheet';
-import { ApiError, reviewApi } from '../lib/api';
+import { ApiError, reviewApi, TooManyRequestsError } from '../lib/api';
 import { painRuleText } from '../lib/copy';
 import { formatMinutes, formatSeconds } from '../lib/derive';
 import { useAppState } from '../lib/store';
@@ -95,6 +95,9 @@ export default function Review() {
 }
 
 function explain(caught: unknown): string {
+  if (caught instanceof TooManyRequestsError) {
+    return 'Demasiadas contraseñas equivocadas desde esta conexión. Espera un rato (como mucho una hora) y vuelve a probar.';
+  }
   if (caught instanceof ApiError) {
     if (caught.status === 401) {
       return 'Contraseña incorrecta.';

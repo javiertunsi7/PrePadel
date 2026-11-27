@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import jakarta.persistence.Entity;
@@ -63,7 +64,11 @@ public class MatchReminder {
 
 	/** Partido semanal ya empezado: pasa al de la semana siguiente que aún no haya llegado. */
 	public void rollToNextWeekAfter(Instant now) {
-		ZonedDateTime next = matchAt.atZone(ZoneId.of(timeZone));
+		ZoneId zone = ZoneId.of(timeZone);
+		ZonedDateTime first = matchAt.atZone(zone);
+		// Las semanas ya pasadas se saltan de golpe: de una en una, una fecha de hace siglos
+		// tendría el envío de avisos dando vueltas.
+		ZonedDateTime next = first.plusWeeks(Math.max(0, ChronoUnit.WEEKS.between(first, now.atZone(zone))));
 		while (!next.toInstant().isAfter(now)) {
 			next = next.plusWeeks(1);
 		}

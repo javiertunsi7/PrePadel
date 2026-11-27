@@ -13,7 +13,7 @@ import { zoneVars } from '../lib/zones';
 
 /** Pantalla principal: la rutina del día. */
 export function Home() {
-  const { content, me, outbox, offline } = useAppState();
+  const { content, me, outbox, offline, unrecognized } = useAppState();
   const now = useNow(60_000);
   if (!content || !me) {
     return null;
@@ -33,6 +33,8 @@ export function Home() {
         </div>
         <h1>{greeting(now)}</h1>
       </header>
+
+      {unrecognized && <UnrecognizedCard />}
 
       {me.alerts.map((alert) => (
         <AlertCard key={`${alert.zone}-${alert.kind}`} alert={alert} />
@@ -65,6 +67,38 @@ export function Home() {
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * El servidor no reconoce al jugador (401). No se borra nada: suele ser un fallo pasajero del
+ * servidor. Empezar de cero lo decide el jugador y solo toca lo guardado en este móvil.
+ */
+function UnrecognizedCard() {
+  const store = useStore();
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <section className="unrecognized">
+      <p role="alert">
+        <strong>No encontramos tu plan en el servidor.</strong> Lo que has hecho sigue guardado en este móvil.
+        Suele ser algo pasajero: vuelve a abrir la app más tarde. Si sigue igual, puedes empezar de cero.
+      </p>
+      {confirming ? (
+        <div className="confirm">
+          <p>Se borrará lo guardado en este móvil y empezarás con un plan nuevo. No se puede deshacer.</p>
+          <button className="btn btn--danger btn--block" onClick={() => store.forget()}>
+            Sí, empezar de cero
+          </button>
+          <button className="btn btn--ghost btn--block" onClick={() => setConfirming(false)}>
+            Cancelar
+          </button>
+        </div>
+      ) : (
+        <button className="btn btn--secondary btn--block" onClick={() => setConfirming(true)}>
+          Empezar de cero
+        </button>
+      )}
+    </section>
   );
 }
 

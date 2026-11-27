@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import { NetworkError, type Api } from '../lib/api';
+import { ApiError, NetworkError, type Api } from '../lib/api';
 import { formatTime } from '../lib/derive';
 import type { Enrollment, PainAlert, PainEntry } from '../lib/types';
 import { fakeApi, playerState, registeredStore, renderApp, storeWithState } from '../test/fixtures';
@@ -57,6 +57,25 @@ describe('pantalla de inicio', () => {
       '/programas/codo-de-padel',
     );
     expect(screen.getByRole('link', { name: /Registra el dolor/ })).toHaveAttribute('href', '/dolor');
+  });
+
+  it('si el servidor no reconoce al jugador, lo avisa sin borrar nada y deja empezar de cero', async () => {
+    const unknownPlayer = vi.fn(async (): Promise<never> => {
+      throw new ApiError(401, 'Token no válido');
+    });
+    const store = await registeredStore(fakeApi({ me: unknownPlayer }));
+    await store.sync();
+    const user = userEvent.setup();
+    renderApp(<Home />, store);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('No encontramos tu plan en el servidor');
+    expect(screen.getByRole('link', { name: /Calentamiento prepartido/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Empezar de cero' }));
+    expect(store.getState().token).toBe('token-de-prueba');
+    await user.click(screen.getByRole('button', { name: 'Sí, empezar de cero' }));
+
+    expect(store.getState()).toMatchObject({ token: null, me: null });
   });
 
   it('con un programa en curso lleva a la sesión que toca', async () => {

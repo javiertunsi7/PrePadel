@@ -65,6 +65,19 @@ describe('revisión del fisioterapeuta', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Contraseña incorrecta');
   });
 
+  it('tras muchas contraseñas equivocadas explica que hay que esperar, no que falta conexión', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ title: 'Too Many Requests' }), { status: 429 })),
+    );
+    const user = userEvent.setup();
+    await renderReview();
+
+    await enter(user, 'otra');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Demasiadas contraseñas equivocadas');
+  });
+
   it('enseña cada pieza con su estado, las reglas y el progreso', async () => {
     fakeServer(reviewState());
     const user = userEvent.setup();

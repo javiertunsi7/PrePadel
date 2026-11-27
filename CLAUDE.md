@@ -85,9 +85,10 @@ backend/src/main/java/com/prepadel/
              con huella del contenido               items/{clave}} (prepadel.review.password)
   stats/     panel de retención, solo totales     GET /api/admin/{panel,stats}
              (también por club)
-             (contraseña prepadel.admin.password; vacía = 404)
+             (contraseña prepadel.admin.password; vacía o corta = 404)
   web/       en producción sirve la web construida junto a la API; PasswordGate (contraseña
-             de las páginas internas);
+             de las páginas internas: 15 caracteres o más, 10 fallos por conexión y hora);
+             HourlyCounter: cuenta por conexión y hora (tope de altas y de contraseñas);
              SecurityHeadersFilter: cabeceras de seguridad y CSP (si la web carga algo de
              otro dominio, hay que añadirlo ahí)
 backend/src/main/resources/db/migration/   V1 esquema, V2 contenido inicial,

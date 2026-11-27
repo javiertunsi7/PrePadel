@@ -5,6 +5,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 
+import com.prepadel.web.HourlyCounter;
+
 import org.junit.jupiter.api.Test;
 
 import org.springframework.http.HttpHeaders;
@@ -48,7 +50,7 @@ class RegistrationRateLimiterTest {
 		for (int i = 0; i < 4; i++) {
 			register("203.0.113.7");
 		}
-		clock.advance(RegistrationRateLimiter.WINDOW);
+		clock.advance(HourlyCounter.WINDOW);
 
 		assertThat(register("203.0.113.7")).isNull();
 	}

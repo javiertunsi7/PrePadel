@@ -40,6 +40,11 @@ export interface AppState {
   matches: Match[];
   /** El último intento de hablar con el servidor falló por falta de red. No se guarda. */
   offline: boolean;
+  /**
+   * El servidor no reconoce el token del móvil (401). No se borra nada: puede ser un fallo
+   * pasajero del servidor, y empezar de cero lo decide el jugador. No se guarda.
+   */
+  unrecognized: boolean;
 }
 
 /** Lo que sobrevive a cerrar la app. */
@@ -93,6 +98,7 @@ export class AppStore {
       settings: load<Settings>('prepadel.settings') ?? { voice: true },
       matches: loadMatches(),
       offline: false,
+      unrecognized: false,
     };
   }
 
@@ -239,9 +245,21 @@ export class AppStore {
   async deleteAccount(): Promise<void> {
     const token = this.state.token;
     if (token) {
-      await this.api.deleteMe(token);
+      try {
+        await this.api.deleteMe(token);
+      } catch (error) {
+        // Si el servidor ya no conoce al jugador, allí no queda nada que borrar.
+        if (!(error instanceof ApiError && error.status === 401)) {
+          throw error;
+        }
+      }
     }
     this.forget();
+  }
+
+  /** Borra todo lo guardado en este móvil, sin tocar el servidor: "Empezar de cero". */
+  forget(): void {
+    this.set({ token: null, me: null, outbox: [], matches: [], offline: false, unrecognized: false });
   }
 
   private enqueue(mutation: Mutation): void {
@@ -265,6 +283,7 @@ export class AppStore {
     }
     let server: PlayerState | null = null;
     let offline = false;
+    let unrecognized = false;
     try {
       while (this.state.outbox.length > 0) {
         const next = this.state.outbox[0];
@@ -289,28 +308,28 @@ export class AppStore {
       }
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        this.forget(); // el servidor ya no conoce a este jugador: toca empezar de nuevo
-        return;
+        unrecognized = true;
+      } else {
+        offline = true;
       }
-      offline = true;
     }
     if (this.state.token !== token) {
       return;
     }
-    if (server) {
+    if (unrecognized) {
+      // Token, cola y partidos se quedan donde están: si el servidor vuelve a reconocerlo, todo sigue igual.
+      this.set({ unrecognized: true, offline: false });
+    } else if (server) {
       // Lo que siga pendiente se vuelve a aplicar encima de la respuesta del servidor.
       const { outbox, content } = this.state;
       this.set({
         offline,
+        unrecognized: false,
         me: outbox.reduce((state, mutation) => applyOptimistic(state, mutation, content), server),
       });
     } else if (offline !== this.state.offline) {
       this.set({ offline });
     }
-  }
-
-  private forget(): void {
-    this.set({ token: null, me: null, outbox: [], matches: [], offline: false });
   }
 
   private moveMatch(id: string, at: Date): void {

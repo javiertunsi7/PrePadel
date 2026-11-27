@@ -8,6 +8,10 @@ const noNetwork = async (): Promise<never> => {
   throw new NetworkError();
 };
 
+const unknownPlayer = async (): Promise<never> => {
+  throw new ApiError(401, 'Token no válido');
+};
+
 describe('enlace de club', () => {
   it('el club viaja con el cuestionario y después se olvida', async () => {
     localStorage.setItem('prepadel.club', JSON.stringify('padel-elche'));
@@ -122,15 +126,49 @@ describe('respuestas del servidor', () => {
     expect(store.getState().outbox).toEqual([]);
   });
 
-  it('si el servidor ya no conoce al jugador (401) la app vuelve al cuestionario', async () => {
-    const unknownPlayer = async (): Promise<never> => {
-      throw new ApiError(401, 'Token no válido');
-    };
-    const store = await registeredStore(fakeApi({ me: vi.fn(unknownPlayer) }));
+  it('si el servidor no reconoce al jugador (401) lo avisa y no borra nada del móvil', async () => {
+    const store = await registeredStore(fakeApi({ send: vi.fn(unknownPlayer), me: vi.fn(unknownPlayer) }));
+    store.addMatch('2026-11-11T19:00:00.000Z');
+    store.logPain('KNEE', 5);
 
     await store.sync();
 
-    expect(store.getState()).toMatchObject({ token: null, me: null, outbox: [] });
+    expect(store.getState()).toMatchObject({ token: 'token-de-prueba', unrecognized: true, offline: false });
+    expect(store.getState().outbox).toHaveLength(1);
+    expect(store.getState().matches).toHaveLength(1);
+    expect(store.getState().me?.pain[0]).toMatchObject({ zone: 'KNEE', score: 5 });
+    expect(localStorage.getItem('prepadel.token')).toBe('"token-de-prueba"');
+  });
+
+  it('cuando el servidor vuelve a reconocerlo, el aviso se quita y se envía lo pendiente', async () => {
+    let known = false;
+    const send = vi.fn<Api['send']>(async () => {
+      if (!known) {
+        throw new ApiError(401, 'Token no válido');
+      }
+      return playerState();
+    });
+    const store = await registeredStore(fakeApi({ send }));
+    store.logPain('KNEE', 5);
+    await store.sync();
+    expect(store.getState().unrecognized).toBe(true);
+
+    known = true;
+    await store.sync();
+
+    expect(store.getState().unrecognized).toBe(false);
+    expect(store.getState().outbox).toEqual([]);
+    expect(send).toHaveBeenLastCalledWith('token-de-prueba', '/me/pain', expect.objectContaining({ zone: 'KNEE' }));
+  });
+
+  it('empezar de cero borra lo guardado en el móvil', async () => {
+    const store = await registeredStore(fakeApi({ me: vi.fn(unknownPlayer) }));
+    store.addMatch('2026-11-11T19:00:00.000Z');
+    await store.sync();
+
+    store.forget();
+
+    expect(store.getState()).toMatchObject({ token: null, me: null, outbox: [], matches: [], unrecognized: false });
     expect(localStorage.getItem('prepadel.token')).toBeNull();
     expect(localStorage.getItem('prepadel.me')).toBeNull();
   });
@@ -161,6 +199,14 @@ describe('cuenta y ajustes', () => {
 
     await expect(store.deleteAccount()).rejects.toBeInstanceOf(NetworkError);
     expect(store.getState().token).toBe('token-de-prueba');
+  });
+
+  it('borrar una cuenta que el servidor ya no conoce limpia el móvil igualmente', async () => {
+    const store = await registeredStore(fakeApi({ deleteMe: vi.fn(unknownPlayer) }));
+
+    await store.deleteAccount();
+
+    expect(store.getState()).toMatchObject({ token: null, me: null });
   });
 
   it('recuerda si el jugador quiere la voz', async () => {
