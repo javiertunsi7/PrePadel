@@ -62,6 +62,8 @@ export function App() {
 
 /** Sin cuestionario hecho no hay app: se manda a la bienvenida. */
 function RequirePlayer() {
+  // Aquí y no en Shell: el aviso del partido salta en cualquier pantalla del jugador, también en una rutina.
+  useMatchReminder();
   const { token, me, content } = useAppState();
   if (!token || !me) {
     return <Navigate to="/bienvenida" replace />;
@@ -70,7 +72,6 @@ function RequirePlayer() {
 }
 
 function Shell() {
-  useMatchReminder();
   return (
     <div className="shell">
       <main className="screen">

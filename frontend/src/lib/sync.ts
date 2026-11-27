@@ -1,4 +1,5 @@
 import { highPainMessage } from './copy';
+import { pausingAlert } from './derive';
 import type { Content, Enrollment, PainAlert, PainContext, PlayerState, PushTarget } from './types';
 
 /**
@@ -10,7 +11,8 @@ import type { Content, Enrollment, PainAlert, PainContext, PlayerState, PushTarg
 export type Mutation =
   | { kind: 'completion'; id: string; routineSlug: string; completedAt: string }
   | { kind: 'pain'; id: string; zone: string; score: number; context: PainContext; recordedAt: string }
-  | { kind: 'enroll'; id: string; programSlug: string }
+  // `startedAt` falta en las altas guardadas en la cola antes de que existiera.
+  | { kind: 'enroll'; id: string; programSlug: string; startedAt?: string }
   // Partido con aviso del servidor (app cerrada). Volver a enviar el mismo matchId le cambia la hora.
   | {
       kind: 'match';
@@ -59,7 +61,11 @@ export function toRequest(mutation: Mutation): ApiRequest {
         },
       };
     case 'enroll':
-      return { method: 'POST', path: '/me/enrollment', body: { programSlug: mutation.programSlug } };
+      return {
+        method: 'POST',
+        path: '/me/enrollment',
+        body: { id: mutation.id, programSlug: mutation.programSlug, startedAt: mutation.startedAt ?? null },
+      };
     case 'match':
       return {
         method: 'POST',
@@ -117,7 +123,10 @@ export function applyOptimistic(state: PlayerState, mutation: Mutation, content:
           { id: mutation.id, routineSlug: mutation.routineSlug, completedAt: mutation.completedAt },
           ...state.recentCompletions,
         ],
-        enrollment: advanceEnrollment(state.enrollment, mutation.routineSlug, content),
+        // Hecha «igualmente» con el aviso de para y consulta en su zona: se guarda, pero el programa no avanza.
+        enrollment: pausingAlert(state.alerts, routineZone(mutation.routineSlug, content))
+          ? state.enrollment
+          : advanceEnrollment(state.enrollment, mutation.routineSlug, content),
       };
     }
     case 'pain': {
@@ -157,7 +166,7 @@ export function applyOptimistic(state: PlayerState, mutation: Mutation, content:
           sessionsPerWeek: program.sessionsPerWeek,
           routineSlug: program.weeks[0].routineSlug,
           completed: false,
-          startedAt: new Date().toISOString(),
+          startedAt: mutation.startedAt ?? new Date().toISOString(),
         },
       };
     }
@@ -180,6 +189,10 @@ function alertsAfterPain(alerts: PainAlert[], zone: string, score: number, conte
     ...alerts.filter((alert) => alert.zone !== zone),
     { zone, kind: 'HIGH_PAIN', message: highPainMessage(name, score) },
   ];
+}
+
+function routineZone(routineSlug: string, content: Content | null): string | null {
+  return content?.routines.find((routine) => routine.slug === routineSlug)?.zone ?? null;
 }
 
 /** Una sesión más del programa; al llegar a las sesiones de la semana se abre la siguiente. */

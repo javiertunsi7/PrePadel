@@ -26,8 +26,12 @@ export function highPainMessage(zoneName: string, score: number): string {
 export const PROGRAM_PAUSED =
   'Consulta con un fisioterapeuta o médico. Cuando el dolor baje, regístralo y podrás seguir donde lo dejaste.';
 
-/** Rutina de una zona con el programa en pausa: se puede hacer, pero solo si el jugador lo confirma. */
-export const PAUSED_ROUTINE_QUESTION = 'Con ese dolor lo recomendable es no hacerla. ¿Quieres empezar igualmente?';
+/** Rutina de una zona con el programa en pausa: se puede hacer, pero solo si el jugador lo confirma, y no cuenta. */
+export const PAUSED_ROUTINE_QUESTION =
+  'Con ese dolor lo recomendable es no hacerla. Si la haces, no contará para el programa. ¿Quieres empezar igualmente?';
+
+/** Al terminar una sesión hecha igualmente con el programa en pausa. */
+export const PAUSED_SESSION_DONE = 'Programa en pausa por el dolor: esta sesión no cuenta.';
 
 /** Quién ha validado los ejercicios; mientras nadie lo haya hecho, se dice claramente. */
 export function reviewText(content: Content): string {

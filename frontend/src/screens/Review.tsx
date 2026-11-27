@@ -171,7 +171,19 @@ function ReviewBoard({
       </label>
 
       <h2 className="section-title">Reglas</h2>
-      {card('rule:pain', 'Regla de "para y consulta"', <p>{painRuleText(content)}</p>)}
+      {card(
+        'rule:pain',
+        'Regla de "para y consulta"',
+        <>
+          <p>{painRuleText(content)}</p>
+          <p>Avisos que ve el jugador:</p>
+          <ul>
+            {review.painMessages.map((message) => (
+              <li key={message}>«{message}»</li>
+            ))}
+          </ul>
+        </>,
+      )}
       {card(
         'rule:risk',
         'Perfil de riesgo del cuestionario',
@@ -184,6 +196,9 @@ function ReviewBoard({
           </ul>
         </>,
       )}
+
+      <h2 className="section-title">Zonas</h2>
+      {content.zones.map((zone) => card(`zone:${zone.code}`, zone.name, <p>{zone.tagline}</p>, zone.code))}
 
       <h2 className="section-title">Ejercicios</h2>
       {exercises.map((exercise) =>

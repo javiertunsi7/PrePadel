@@ -27,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PlayerStateService {
 
-	private static final Duration PAIN_HISTORY = Duration.ofDays(90);
 	private static final Duration COMPLETION_HISTORY = Duration.ofDays(45);
 
 	private final BodyZoneRepository zoneRepository;
@@ -58,7 +57,7 @@ public class PlayerStateService {
 		Instant now = clock.instant();
 		List<BodyZone> zones = zoneRepository.findAllByOrderBySortOrder();
 		List<PainEntry> pain = painRepository.findByPlayerIdAndRecordedAtAfterOrderByRecordedAtDesc(player.getId(),
-				now.minus(PAIN_HISTORY));
+				now.minus(PainAlertService.HISTORY));
 
 		// La lista viene de más reciente a más antiguo: el primero de cada zona es el último dolor.
 		Map<String, Integer> latestPain = new HashMap<>();

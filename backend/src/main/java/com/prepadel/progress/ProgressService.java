@@ -12,7 +12,11 @@ import com.prepadel.common.ClientTime;
 import com.prepadel.content.Program;
 import com.prepadel.content.ProgramRepository;
 import com.prepadel.content.ProgramWeek;
+import com.prepadel.content.Routine;
 import com.prepadel.content.RoutineRepository;
+import com.prepadel.pain.PainAlertService;
+import com.prepadel.pain.PainEntryRepository;
+import com.prepadel.pain.PainRules;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,24 +47,40 @@ public class ProgressService {
 	private final ProgramRepository programRepository;
 	private final RoutineRepository routineRepository;
 	private final RoutineAbandonmentRepository abandonmentRepository;
+	private final PainEntryRepository painRepository;
+	private final PainRules painRules;
 	private final Clock clock;
 
 	public ProgressService(ProgramEnrollmentRepository enrollmentRepository,
 			RoutineCompletionRepository completionRepository, ProgramRepository programRepository,
-			RoutineRepository routineRepository, RoutineAbandonmentRepository abandonmentRepository, Clock clock) {
+			RoutineRepository routineRepository, RoutineAbandonmentRepository abandonmentRepository,
+			PainEntryRepository painRepository, PainRules painRules, Clock clock) {
 		this.abandonmentRepository = abandonmentRepository;
 		this.enrollmentRepository = enrollmentRepository;
 		this.completionRepository = completionRepository;
 		this.programRepository = programRepository;
 		this.routineRepository = routineRepository;
+		this.painRepository = painRepository;
+		this.painRules = painRules;
 		this.clock = clock;
 	}
 
-	/** Empieza un programa. Sustituye al que hubiera activo; repetir el mismo a medias no lo reinicia. */
+	/**
+	 * Empieza un programa. Sustituye al que hubiera activo; repetir el mismo a medias no lo reinicia y
+	 * reenviar la misma alta (mismo id) no hace nada. Empieza a la hora del móvil, como el resto de lo
+	 * que llega de la cola: el dolor registrado sin cobertura después de apuntarse ya cuenta como del programa.
+	 */
 	@Transactional
-	public void enroll(UUID playerId, String programSlug) {
+	public void enroll(UUID playerId, EnrollmentRequest request) {
+		String programSlug = request.programSlug();
 		if (!programRepository.existsById(programSlug)) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Programa desconocido: " + programSlug);
+		}
+		// Dos pestañas que envían su cola a la vez dejarían dos programas activos, y con dos el
+		// estado del jugador ya no se puede leer: sus altas van de una en una.
+		enrollmentRepository.lockPlayer(playerId);
+		if (request.id() != null && enrollmentRepository.existsById(request.id())) {
+			return; // reintento de un alta que ya llegó
 		}
 		Optional<ProgramEnrollment> current = enrollmentRepository.findByPlayerIdAndActiveTrue(playerId);
 		if (current.isPresent()) {
@@ -70,7 +90,9 @@ public class ProgressService {
 			}
 			enrollment.deactivate();
 		}
-		enrollmentRepository.save(new ProgramEnrollment(UUID.randomUUID(), playerId, programSlug, clock.instant()));
+		UUID id = request.id() != null ? request.id() : UUID.randomUUID();
+		enrollmentRepository.save(new ProgramEnrollment(id, playerId, programSlug,
+				ClientTime.orNow(request.startedAt(), clock.instant())));
 	}
 
 	@Transactional
@@ -78,21 +100,36 @@ public class ProgressService {
 		if (completionRepository.existsById(request.id())) {
 			return; // reintento de una rutina que ya llegó
 		}
-		if (!routineRepository.existsById(request.routineSlug())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rutina desconocida: " + request.routineSlug());
-		}
+		Routine routine = routineRepository.findById(request.routineSlug())
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Rutina desconocida: " + request.routineSlug()));
+		Instant completedAt = ClientTime.orNow(request.completedAt(), clock.instant());
 		UUID enrollmentId = null;
 		Integer week = null;
 		Optional<ProgramEnrollment> active = enrollmentRepository.findByPlayerIdAndActiveTrue(playerId);
 		if (active.isPresent()) {
 			EnrollmentProgress progress = progressOf(active.get());
-			if (!progress.completed() && progress.routineSlug().equals(request.routineSlug())) {
+			// Hecha «igualmente» con el aviso de para y consulta en su zona: se guarda, pero el programa no avanza.
+			if (!progress.completed() && progress.routineSlug().equals(request.routineSlug())
+					&& !stoppedByPain(playerId, routine.getZoneCode(), completedAt)) {
 				enrollmentId = active.get().getId();
 				week = progress.currentWeek();
 			}
 		}
 		completionRepository.save(new RoutineCompletion(request.id(), playerId, request.routineSlug(), enrollmentId,
-				week, ClientTime.orNow(request.completedAt(), clock.instant())));
+				week, completedAt));
+	}
+
+	/**
+	 * La regla del aviso «para y consulta» ({@link PainAlertService}) a esa hora: el último dolor de la
+	 * zona hasta entonces, si es de los últimos {@link PainAlertService#HISTORY}, llega al umbral.
+	 */
+	private boolean stoppedByPain(UUID playerId, String zone, Instant at) {
+		return zone != null && painRepository
+			.findFirstByPlayerIdAndZoneCodeAndRecordedAtLessThanEqualOrderByRecordedAtDesc(playerId, zone, at)
+			.filter(entry -> entry.getRecordedAt().isAfter(at.minus(PainAlertService.HISTORY)))
+			.map(entry -> entry.getScore() >= painRules.consultScore())
+			.orElse(false);
 	}
 
 	/** El jugador ha salido de una rutina a medias. No cambia su progreso: solo se anota dónde lo dejó. */

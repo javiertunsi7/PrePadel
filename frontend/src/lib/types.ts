@@ -65,7 +65,7 @@ export interface Review {
 export type ReviewVerdict = 'APPROVED' | 'CHANGES';
 
 export interface ReviewItemState {
-  /** "rule:pain", "rule:risk", "exercise:<slug>", "routine:<slug>" o "program:<slug>". */
+  /** "rule:pain", "rule:risk", "zone:<código>", "exercise:<slug>", "routine:<slug>" o "program:<slug>". */
   key: string;
   state: 'PENDING' | 'APPROVED' | 'CHANGES';
   comment: string | null;
@@ -82,6 +82,8 @@ export interface ReviewState {
   total: number;
   items: ReviewItemState[];
   riskWeights: string[];
+  /** Los avisos de dolor tal y como los lee el jugador: se revisan con la regla. */
+  painMessages: string[];
 }
 
 export interface PainRule {

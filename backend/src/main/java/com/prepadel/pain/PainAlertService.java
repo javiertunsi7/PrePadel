@@ -11,6 +11,18 @@ import org.springframework.stereotype.Service;
 @Service
 public class PainAlertService {
 
+	/** Los avisos miran el dolor de estos últimos días: un registro más antiguo ya no cuenta. */
+	public static final Duration HISTORY = Duration.ofDays(90);
+
+	/**
+	 * «Para y consulta»: zona y dolor. Lo revisa el fisio (ReviewCatalog) y la app lo repite cuando
+	 * registra el dolor sin cobertura (highPainMessage en copy.ts; un test comprueba que coinciden).
+	 */
+	public static final String HIGH_PAIN_MESSAGE = "%s: dolor de %d/10. Para el programa y consulta con un fisioterapeuta o médico antes de seguir.";
+
+	/** Dolor que dura: zona, días y umbral. Lo revisa el fisio (ReviewCatalog). */
+	public static final String PERSISTENT_PAIN_MESSAGE = "%s: llevas al menos %d días con molestias de %d/10 o más. Te recomendamos consultar con un fisioterapeuta.";
+
 	private final PainRules rules;
 
 	public PainAlertService(PainRules rules) {
@@ -31,13 +43,11 @@ public class PainAlertService {
 			PainEntry latest = entries.getFirst();
 			if (latest.getScore() >= rules.consultScore()) {
 				alerts.add(new PainAlert(zone, PainAlert.Kind.HIGH_PAIN,
-						"%s: dolor de %d/10. Para el programa y consulta con un fisioterapeuta o médico antes de seguir."
-								.formatted(name, latest.getScore())));
+						HIGH_PAIN_MESSAGE.formatted(name, latest.getScore())));
 			}
 			else if (persistsTooLong(entries)) {
 				alerts.add(new PainAlert(zone, PainAlert.Kind.PERSISTENT_PAIN,
-						"%s: llevas al menos %d días con molestias de %d/10 o más. Te recomendamos consultar con un fisioterapeuta."
-								.formatted(name, rules.persistentDays(), rules.persistentScore())));
+						PERSISTENT_PAIN_MESSAGE.formatted(name, rules.persistentDays(), rules.persistentScore())));
 			}
 		});
 		return alerts;

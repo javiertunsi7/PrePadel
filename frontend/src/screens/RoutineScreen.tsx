@@ -16,7 +16,7 @@ import {
 import { Ball } from '../components/Ball';
 import { PainScale } from '../components/PainScale';
 import { Ring } from '../components/Ring';
-import { DISCLAIMER, KIND_LABEL, PAUSED_ROUTINE_QUESTION } from '../lib/copy';
+import { DISCLAIMER, KIND_LABEL, PAUSED_ROUTINE_QUESTION, PAUSED_SESSION_DONE } from '../lib/copy';
 import { formatClock, formatMinutes, formatSeconds, pausingAlert } from '../lib/derive';
 import { useScrollToTop, useWakeLock } from '../lib/hooks';
 import {
@@ -386,7 +386,9 @@ function Done({ routine }: { routine: Routine }) {
       {enrollment && program && partOfProgram && (
         <div className="card card--zone done__progress">
           <strong>{program.name}</strong>
-          {enrollment.completed ? (
+          {pausingAlert(me?.alerts ?? [], program.zone) ? (
+            <span>{PAUSED_SESSION_DONE}</span>
+          ) : enrollment.completed ? (
             <span>¡Programa completado!</span>
           ) : enrollment.sessionsDoneThisWeek === 0 && enrollment.currentWeek > 1 ? (
             <span>

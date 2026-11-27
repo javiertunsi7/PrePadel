@@ -25,9 +25,10 @@ public class PrepadelApplication {
 	 * y falla ("Unable to establish loopback connection") si esa ruta tiene
 	 * caracteres no ASCII, como la ñ o una tilde en el nombre de usuario: el
 	 * servidor web no llega a arrancar. Se evita llevando esos sockets a la
-	 * carpeta temporal de Windows. En Linux o macOS no hace nada.
+	 * carpeta temporal de Windows. En Linux o macOS no hace nada. Los tests que
+	 * arrancan un servidor de verdad también lo llaman.
 	 */
-	private static void useAsciiSocketDirOnWindows() {
+	static void useAsciiSocketDirOnWindows() {
 		boolean windows = System.getProperty("os.name", "").startsWith("Windows");
 		boolean asciiHome = System.getProperty("user.home", "").chars().allMatch(character -> character < 128);
 		if (windows && !asciiHome && System.getProperty(SOCKET_DIR_PROPERTY) == null) {

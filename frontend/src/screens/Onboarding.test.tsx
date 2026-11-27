@@ -56,7 +56,11 @@ describe('cuestionario inicial', () => {
     await user.click(screen.getByRole('button', { name: 'Empezar este programa' }));
 
     expect(await screen.findByText('Pantalla de inicio')).toBeInTheDocument();
-    expect(api.send).toHaveBeenCalledWith('token-de-prueba', '/me/enrollment', { programSlug: 'codo-de-padel' });
+    expect(api.send).toHaveBeenCalledWith('token-de-prueba', '/me/enrollment', {
+      id: expect.any(String),
+      programSlug: 'codo-de-padel',
+      startedAt: expect.any(String),
+    });
   });
 
   it('no deja seguir sin edad válida ni nivel', async () => {

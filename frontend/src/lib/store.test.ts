@@ -231,16 +231,64 @@ describe('partidos con aviso', () => {
     const id = store.addMatch(tuesday) ?? '';
     store.remindWhenClosed(id, target);
 
-    expect(store.getState().matches).toEqual([{ id, at: tuesday, weekly: false, remote: true }]);
-    await vi.waitFor(() =>
-      expect(api.send).toHaveBeenCalledWith('token-de-prueba', '/me/matches', {
-        id,
-        matchAt: tuesday,
-        weekly: false,
-        timeZone: expect.any(String),
-        subscription: target,
-      }),
-    );
+    // Hasta que el servidor lo acepta, el aviso solo llega con la app abierta.
+    expect(store.getState().matches).toEqual([{ id, at: tuesday, weekly: false, remote: false }]);
+    await vi.waitFor(() => expect(store.getState().matches).toEqual([{ id, at: tuesday, weekly: false, remote: true }]));
+    expect(api.send).toHaveBeenCalledWith('token-de-prueba', '/me/matches', {
+      id,
+      matchAt: tuesday,
+      weekly: false,
+      timeZone: expect.any(String),
+      subscription: target,
+    });
+  });
+
+  it('si el servidor rechaza el aviso (4xx), la app no promete que llegará con la app cerrada', async () => {
+    const send = vi.fn<Api['send']>(async (_token, path) => {
+      if (path === '/me/matches') {
+        throw new ApiError(400, 'El partido queda demasiado lejos');
+      }
+      return playerState();
+    });
+    const api = fakeApi({ send });
+    const store = await registeredStore(api);
+
+    const id = store.addMatch(tuesday) ?? '';
+    store.remindWhenClosed(id, target);
+
+    await vi.waitFor(() => expect(store.getState().outbox).toEqual([]));
+    expect(send).toHaveBeenCalledOnce();
+    expect(store.getState().matches).toEqual([{ id, at: tuesday, weekly: false, remote: false }]);
+
+    // El servidor no lo tiene: quitarlo no le manda nada.
+    store.removeMatch(id);
+    expect(store.getState()).toMatchObject({ matches: [], outbox: [] });
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+
+  it('sin cobertura, un partido quitado con su aviso aún en la cola también se quita del servidor', async () => {
+    let online = false;
+    const send = vi.fn<Api['send']>(async () => {
+      if (!online) {
+        throw new NetworkError();
+      }
+      return playerState();
+    });
+    const api = fakeApi({ send });
+    const store = await registeredStore(api);
+
+    const id = store.addMatch(tuesday) ?? '';
+    store.remindWhenClosed(id, target);
+    await store.sync();
+    expect(store.getState().matches).toEqual([{ id, at: tuesday, weekly: false, remote: false }]);
+
+    store.removeMatch(id);
+    online = true;
+    await store.sync();
+
+    expect(send).toHaveBeenLastCalledWith('token-de-prueba', '/me/matches', expect.objectContaining({ id }));
+    expect(api.remove).toHaveBeenCalledExactlyOnceWith('token-de-prueba', `/me/matches/${id}`);
+    expect(store.getState()).toMatchObject({ matches: [], outbox: [] });
   });
 
   it('dos partidos semanales en días distintos van al servidor cada uno con su id y se quitan por separado', async () => {

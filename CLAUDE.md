@@ -14,7 +14,8 @@ El MVP son cinco funcionalidades y están construidas:
 1. Cuestionario inicial (2 min) → perfil de riesgo por zona.
 2. Rutina del día: calentamiento y recuperación, con temporizador y voz. Es la pantalla principal.
 3. Programa de 4 semanas por zona, con progresión de carga.
-4. Registro de dolor en un toque (0 a 10) y regla de "para y consulta".
+4. Registro de dolor en un toque (0 a 10) y regla de "para y consulta": pausa el programa de
+   esa zona, y una sesión hecha igualmente se guarda pero no cuenta.
 5. Recordatorio 30 min antes de cada partido (hasta 4 a la vez): la app lo lanza si está
    abierta y el servidor lo manda por Web Push si está cerrada (con claves `prepadel.push.*`;
    sin probar en móvil real). Cada partido puede repetirse cada semana.
@@ -50,7 +51,13 @@ Dentro de una tarea:
 
 - **Rutinas como datos.** Ejercicios, duraciones y progresiones viven en tablas, no en código.
   El contenido se cambia con una migración nueva (`V9__...sql`). Las ya existentes (`V1` a
-  `V8`) no se editan: Flyway lo comprueba.
+  `V8`) no se editan: `MigrationsUnchangedTest` guarda la huella de cada una (al añadir una
+  migración, añade la suya; el test dice cuál).
+- **API y app a la par.** `ApiContractTest` escribe la forma real de `/api/content`, `/api/me`
+  y `/api/review` en `frontend/src/lib/api-contract.ts` (no se edita a mano) y `npm run build`
+  la compara con `types.ts`. Si cambias la API, el test reescribe el fichero y falla una vez:
+  ajusta `types.ts` y sube los dos. Los valores repetidos en Java y TypeScript los vigila
+  `backend-values.test.ts`.
 - **Offline first.** Todo lo que el jugador hace debe funcionar sin cobertura: pasa por la
   cola de `frontend/src/lib/store.tsx` y `sync.ts`.
 - **Manos libres.** Voz, pitidos, cuenta atrás gigante, letra y botones grandes.
@@ -82,13 +89,15 @@ backend/src/main/java/com/prepadel/
   reminder/  aviso de cada partido con la app cerrada (hasta 4, también semanales): WebPush
              (cifrado y firma, sin librerías), envío programado; solo a servicios de push conocidos
   review/    revisión del fisio pieza a pieza      GET /api/review, PUT /api/review/{reviewer,
-             con huella del contenido               items/{clave}} (prepadel.review.password)
+             (reglas con sus avisos, zonas,         items/{clave}} (prepadel.review.password)
+             ejercicios, rutinas, programas; los dibujos no) con huella del contenido
   stats/     panel de retención, solo totales     GET /api/admin/{panel,stats}
              (también por club)
              (contraseña prepadel.admin.password; vacía o corta = 404)
   web/       en producción sirve la web construida junto a la API; PasswordGate (contraseña
              de las páginas internas: 15 caracteres o más, 10 fallos por conexión y hora);
-             HourlyCounter: cuenta por conexión y hora (tope de altas y de contraseñas);
+             HourlyCounter: cuenta por conexión y hora (tope de altas y de contraseñas; la IP
+             real tras un proxy público necesita PREPADEL_TRUSTED_PROXIES, docs/despliegue.md);
              SecurityHeadersFilter: cabeceras de seguridad y CSP (si la web carga algo de
              otro dominio, hay que añadirlo ahí)
 backend/src/main/resources/db/migration/   V1 esquema, V2 contenido inicial,
@@ -101,7 +110,8 @@ frontend/src/
                   /revision (fisio, carga aparte)
   lib/            api, store (estado + cola offline), sync, player (reproductor puro),
                   voice, reminder, derive, types, copy (textos), zones, club (enlace de club),
-                  summary (cierre del programa: sesiones y dolor de la zona al empezar y ahora)
+                  summary (cierre del programa: sesiones y dolor de la zona al empezar y ahora),
+                  api-contract.ts (generado por ApiContractTest, ver arriba)
   screens/        una pantalla por ruta
   components/     Ball (la bola de la marca), Icons, PainScale, Ring, TabBar, ExerciseSheet, Bits, ProgramEnd
   illustrations/  catalog.ts (posturas por slug de ejercicio), engine.ts (animación),

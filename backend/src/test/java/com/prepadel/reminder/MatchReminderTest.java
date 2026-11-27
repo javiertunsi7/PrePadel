@@ -10,6 +10,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -28,6 +31,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +66,11 @@ class MatchReminderTest {
 
 		final List<String> sent = new ArrayList<>();
 		Result answer = Result.DELIVERED;
+		/** Lo que pasa en el mundo mientras sale un aviso (el jugador toca su móvil, por ejemplo). */
+		Consumer<MatchReminder> whileSending = reminder -> {
+		};
+		/** Algún envío se hizo con una transacción abierta, es decir, ocupando una conexión de la base de datos. */
+		boolean sentInsideTransaction;
 
 		@Override
 		public boolean enabled() {
@@ -76,6 +85,8 @@ class MatchReminderTest {
 		@Override
 		public Result send(MatchReminder reminder, String payloadJson) {
 			sent.add(reminder.getEndpoint() + " " + payloadJson);
+			sentInsideTransaction |= TransactionSynchronizationManager.isActualTransactionActive();
+			whileSending.accept(reminder);
 			return answer;
 		}
 
@@ -101,6 +112,44 @@ class MatchReminderTest {
 		repository.deleteAll();
 		gateway.sent.clear();
 		gateway.answer = PushGateway.Result.DELIVERED;
+		gateway.whileSending = reminder -> {
+		};
+		gateway.sentInsideTransaction = false;
+	}
+
+	@Test
+	void aMatchRemovedWhileTheRemindersGoOutDoesNotUndoTheOnesAlreadySent() throws Exception {
+		saveMatch(register(), UUID.randomUUID(), in(Duration.ofMinutes(10)), ENDPOINT + "uno", false)
+			.andExpect(status().isOk());
+		saveMatch(register(), UUID.randomUUID(), in(Duration.ofMinutes(20)), ENDPOINT + "dos", false)
+			.andExpect(status().isOk());
+		// Mientras sale el primer aviso, el dueño del otro partido lo quita desde su móvil.
+		AtomicBoolean removed = new AtomicBoolean();
+		gateway.whileSending = sending -> {
+			if (removed.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(() -> repository.findAll()
+					.stream()
+					.filter(other -> !other.getId().equals(sending.getId()))
+					.forEach(other -> repository.deleteById(new MatchReminder.Key(other.getPlayerId(), other.getId()))))
+					.join();
+			}
+		};
+
+		assertThat(service.sendDue()).isEqualTo(1);
+
+		assertThat(gateway.sentInsideTransaction).as("ningún envío ocupa una conexión de la base de datos").isFalse();
+		assertThat(repository.findAll()).singleElement()
+			.satisfies(reminder -> assertThat(reminder.getSentAt()).isNotNull());
+		assertThat(service.sendDue()).isZero();
+		assertThat(gateway.sent).hasSize(1);
+	}
+
+	@Test
+	void aWeeklyMatchSetTheWeekTheClocksGoBackIsAccepted() throws Exception {
+		// Sábado a las 19:45, semanal para las 19:30: si esa noche se atrasa la hora, el sábado
+		// siguiente a las 19:30 queda a 7 días y 45 minutos.
+		saveMatch(register(), UUID.randomUUID(), in(Duration.ofDays(7).plusMinutes(45)), ENDPOINT + "invierno", true)
+			.andExpect(status().isOk());
 	}
 
 	@Test

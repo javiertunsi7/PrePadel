@@ -10,6 +10,7 @@ function reviewState(overrides: Partial<ReviewState> = {}): ReviewState {
   const keys = [
     'rule:pain',
     'rule:risk',
+    ...content.zones.map((zone) => `zone:${zone.code}`),
     ...new Set(content.routines.flatMap((routine) => routine.steps.map((step) => `exercise:${step.exerciseSlug}`))),
     ...content.routines.map((routine) => `routine:${routine.slug}`),
     ...content.programs.map((program) => `program:${program.slug}`),
@@ -22,6 +23,7 @@ function reviewState(overrides: Partial<ReviewState> = {}): ReviewState {
     total: keys.length,
     items: keys.map((key) => ({ key, state: 'PENDING', comment: null, reviewedAt: null, outdated: false })),
     riskWeights: ['Cada punto de dolor actual (0 a 10) suma 7 puntos.'],
+    painMessages: ['Codo: dolor de 7/10. Para el programa y consulta con un fisioterapeuta o médico antes de seguir.'],
     ...overrides,
   };
 }
@@ -87,6 +89,11 @@ describe('revisión del fisioterapeuta', () => {
 
     expect(await screen.findByText(/0 de \d+ aprobados/)).toBeInTheDocument();
     expect(screen.getByText('Cada punto de dolor actual (0 a 10) suma 7 puntos.')).toBeInTheDocument();
+    const rule = screen.getByRole('article', { name: 'Regla de "para y consulta"' });
+    expect(within(rule).getByText(/«Codo: dolor de 7\/10\. Para el programa/)).toBeInTheDocument();
+    const zone = screen.getByRole('article', { name: 'Rodilla' });
+    expect(within(zone).getByText('Piernas estables.')).toBeInTheDocument();
+    expect(within(zone).getByText('Pendiente')).toBeInTheDocument();
     const exercise = screen.getByRole('article', { name: 'Apretón de pelota' });
     expect(within(exercise).getByText('Pendiente')).toBeInTheDocument();
     expect(screen.getByRole('article', { name: content.programs[0].name })).toBeInTheDocument();

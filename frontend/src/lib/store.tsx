@@ -19,7 +19,7 @@ export interface Match {
   at: string;
   /** Se repite cada semana el mismo día y a la misma hora. */
   weekly: boolean;
-  /** El servidor también avisa, aunque la app esté cerrada. */
+  /** El servidor ha aceptado el aviso: llega aunque la app esté cerrada. */
   remote: boolean;
 }
 
@@ -151,7 +151,7 @@ export class AppStore {
   }
 
   enroll(programSlug: string): void {
-    this.enqueue({ kind: 'enroll', id: newId(), programSlug });
+    this.enqueue({ kind: 'enroll', id: newId(), programSlug, startedAt: new Date().toISOString() });
   }
 
   setVoice(voice: boolean): void {
@@ -169,14 +169,15 @@ export class AppStore {
     return id;
   }
 
-  /** Quita un partido y, si el servidor lo tenía, también su aviso con la app cerrada. */
+  /** Quita un partido y, si el servidor lo tiene o lo tendrá (su aviso sigue en la cola), también su aviso con la app cerrada. */
   removeMatch(id: string): void {
     const match = this.state.matches.find((candidate) => candidate.id === id);
     if (!match) {
       return;
     }
+    const queued = this.state.outbox.some((mutation) => mutation.kind === 'match' && mutation.matchId === id);
     this.setMatches(this.state.matches.filter((candidate) => candidate.id !== id));
-    if (match.remote) {
+    if (match.remote || queued) {
       this.enqueue({ kind: 'match-removal', id: newId(), matchId: id });
     }
   }
@@ -210,15 +211,15 @@ export class AppStore {
     }
   }
 
-  /** Pide al servidor el aviso de ese partido con la app cerrada. Se ignora si el jugador ya lo quitó. */
+  /**
+   * Pide al servidor el aviso de ese partido con la app cerrada. Se ignora si el jugador ya lo quitó.
+   * El partido pasa a `remote` cuando el servidor lo acepta: si lo rechaza, la app no promete un aviso que no llegará.
+   */
   remindWhenClosed(id: string, subscription: PushTarget): void {
     const match = this.state.matches.find((candidate) => candidate.id === id);
     if (!match) {
       return;
     }
-    this.setMatches(
-      this.state.matches.map((candidate) => (candidate.id === id ? { ...candidate, remote: true } : candidate)),
-    );
     this.enqueue({
       kind: 'match',
       id: newId(),
@@ -292,6 +293,9 @@ export class AppStore {
           server = await (request.method === 'DELETE'
             ? this.api.remove(token, request.path)
             : this.api.send(token, request.path, request.body));
+          if (next.kind === 'match') {
+            this.confirmRemote(next.matchId);
+          }
         } catch (error) {
           if (!(error instanceof ApiError)) {
             offline = true;
@@ -329,6 +333,13 @@ export class AppStore {
       });
     } else if (offline !== this.state.offline) {
       this.set({ offline });
+    }
+  }
+
+  /** El servidor ha aceptado el aviso de ese partido: ya llega aunque se cierre la app. */
+  private confirmRemote(id: string): void {
+    if (this.state.matches.some((match) => match.id === id && !match.remote)) {
+      this.setMatches(this.state.matches.map((match) => (match.id === id ? { ...match, remote: true } : match)));
     }
   }
 

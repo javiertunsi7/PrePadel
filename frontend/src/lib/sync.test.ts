@@ -64,6 +64,18 @@ describe('rutinas terminadas, aplicadas en local', () => {
     expect(next.enrollment?.sessionsDoneThisWeek).toBe(1);
   });
 
+  it('con «para y consulta» en la zona, la sesión hecha igualmente se guarda pero el programa no avanza', () => {
+    const stop = { zone: 'ELBOW', kind: 'HIGH_PAIN' as const, message: 'Codo: dolor de 8/10.' };
+    const state = playerState({ enrollment: enrollment({ sessionsDoneThisWeek: 2 }), alerts: [stop] });
+    const next = applyOptimistic(state, completion('codo-semana-1'), content);
+
+    expect(next.recentCompletions).toHaveLength(1);
+    expect(next.enrollment).toEqual(state.enrollment);
+    // Registrar dolor bajo quita la pausa: la siguiente sesión ya cuenta.
+    const resumed = applyOptimistic(applyOptimistic(next, pain('ELBOW', 3), content), completion('codo-semana-1', 'c-2'), content);
+    expect(resumed.enrollment).toMatchObject({ currentWeek: 2, sessionsDoneThisWeek: 0 });
+  });
+
   it('aplicar dos veces la misma acción no la duplica', () => {
     const once = applyOptimistic(playerState({ enrollment: enrollment() }), completion('codo-semana-1'), content);
 
@@ -109,8 +121,12 @@ describe('dolor y programas, aplicados en local', () => {
     expect(applyOptimistic(state, pain('ELBOW', 6), content).alerts).toEqual([lingering]);
   });
 
-  it('empezar un programa coloca al jugador en la primera sesión de la semana 1', () => {
-    const next = applyOptimistic(playerState(), { kind: 'enroll', id: 'e-1', programSlug: 'codo-de-padel' }, content);
+  it('empezar un programa coloca al jugador en la primera sesión de la semana 1, a la hora del móvil', () => {
+    const next = applyOptimistic(
+      playerState(),
+      { kind: 'enroll', id: 'e-1', programSlug: 'codo-de-padel', startedAt: '2026-11-20T09:30:00.000Z' },
+      content,
+    );
 
     expect(next.enrollment).toMatchObject({
       programSlug: 'codo-de-padel',
@@ -119,6 +135,7 @@ describe('dolor y programas, aplicados en local', () => {
       sessionsDoneThisWeek: 0,
       sessionsPerWeek: 3,
       routineSlug: 'codo-semana-1',
+      startedAt: '2026-11-20T09:30:00.000Z',
     });
   });
 
@@ -145,10 +162,17 @@ describe('peticiones al servidor', () => {
       path: '/me/completions',
       body: { id: 'abc', routineSlug: 'codo-semana-1', completedAt: '2026-11-10T18:00:00Z' },
     });
-    expect(toRequest({ kind: 'enroll', id: 'e-1', programSlug: 'codo-de-padel' })).toEqual({
+    // El alta lleva su id (reenviarla no la repite) y la hora en que el jugador se apuntó.
+    expect(
+      toRequest({ kind: 'enroll', id: 'e-1', programSlug: 'codo-de-padel', startedAt: '2026-11-20T09:30:00.000Z' }),
+    ).toEqual({
       method: 'POST',
       path: '/me/enrollment',
-      body: { programSlug: 'codo-de-padel' },
+      body: { id: 'e-1', programSlug: 'codo-de-padel', startedAt: '2026-11-20T09:30:00.000Z' },
+    });
+    // Las de colas guardadas antes no tienen hora: el servidor pone la suya.
+    expect(toRequest({ kind: 'enroll', id: 'e-2', programSlug: 'codo-de-padel' })).toMatchObject({
+      body: { id: 'e-2', programSlug: 'codo-de-padel', startedAt: null },
     });
   });
 

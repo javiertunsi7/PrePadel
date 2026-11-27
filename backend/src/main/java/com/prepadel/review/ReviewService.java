@@ -45,8 +45,11 @@ public class ReviewService {
 	public record ItemView(String key, ItemState state, String comment, Instant reviewedAt, boolean outdated) {
 	}
 
+	/**
+	 * @param painMessages los avisos de dolor que ve el jugador, para revisarlos con la regla
+	 */
 	public record ReviewView(String status, String reviewerName, String reviewerCredentials, int approved, int total,
-			List<ItemView> items, List<String> riskWeights) {
+			List<ItemView> items, List<String> riskWeights, List<String> painMessages) {
 	}
 
 	private final ReviewCatalog catalog;
@@ -80,7 +83,7 @@ public class ReviewService {
 		ContentReview review = contentReview();
 		int approved = (int) items.stream().filter(item -> item.state() == ItemState.APPROVED).count();
 		return new ReviewView(review.getStatus(), review.getReviewerName(), review.getReviewerCredentials(), approved,
-				items.size(), items, RiskProfileService.describeWeights());
+				items.size(), items, RiskProfileService.describeWeights(), catalog.painMessages());
 	}
 
 	@Transactional

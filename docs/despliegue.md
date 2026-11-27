@@ -21,6 +21,7 @@ La imagen se configura con tres variables de entorno. Si falta alguna, la app no
 | `PREPADEL_CLUBS` | opcional: códigos de los clubes que reparten la app, separados por comas (`padel-elche,club-norte`: minúsculas, cifras y guiones). Cada club recibe su enlace, `https://tu-dominio/?club=padel-elche`, y el panel separa la retención por club. Un código que no esté aquí se ignora |
 | `PREPADEL_PUSH_PUBLIC_KEY`, `PREPADEL_PUSH_PRIVATE_KEY` | opcionales: claves del aviso del partido con la app cerrada. Se generan **una sola vez** con `cd backend && ./mvnw -q compile && java -cp target/classes com.prepadel.reminder.VapidKeyGenerator`. No se cambian después: cambiarlas deja sin aviso a quien ya se suscribió. La privada es secreta |
 | `PREPADEL_PUSH_SUBJECT` | con las dos anteriores: tu contacto, `mailto:tu-correo` o `https://tu-dominio`. Lo ven Google, Apple y Mozilla si hay un problema con los envíos |
+| `PREPADEL_TRUSTED_PROXIES` | solo si el proxy del alojamiento llega desde una IP pública: expresión regular con sus IP. Ver [La IP de cada jugador](#la-ip-de-cada-jugador) |
 
 Las dos contraseñas internas se pueden generar con `openssl rand -base64 18` (sale una de 24
 caracteres; en Windows, desde Git Bash). Tras 10 contraseñas equivocadas desde la misma
@@ -37,6 +38,24 @@ Otros datos que suele pedir el alojamiento:
   y su base de datos funcionan.
 - **Memoria:** probada con un límite de 512 MB: arranca en unos 12 segundos y ocupa unos
   270 MB. Sin límite sube hasta unos 500 MB. No está probada con muchos jugadores a la vez.
+
+## La IP de cada jugador
+
+El tope de altas (20 por hora) y el de contraseñas equivocadas (10 por hora) se cuentan por
+conexión. Detrás del proxy HTTPS del alojamiento, la app saca la IP de cada jugador de la
+cabecera `X-Forwarded-For`, pero solo se fía de ella si el proxy le llega desde una IP privada
+(10.x, 172.16.x a 172.31.x, 192.168.x, 100.64.x a 100.127.x o 127.x). Es lo habitual cuando el
+proxy es del propio alojamiento.
+
+Si el proxy llega desde una IP pública (por ejemplo, una CDN delante del alojamiento), todos los
+jugadores parecen la misma conexión: tras 20 altas en una hora nadie más puede crear su plan, y
+10 contraseñas equivocadas cierran el panel y `/revision` a todo el mundo. Entonces define
+`PREPADEL_TRUSTED_PROXIES` con una expresión regular que case **solo** con las IP de ese proxy,
+por ejemplo `203\.0\.113\.\d+` si usa las 203.0.113.x. Nunca `.*` ni rangos de más: cualquiera
+puede añadir IP inventadas a esa cabecera, y si la app se fía de ellas se salta los topes.
+
+Si el registro de la app dice «Tope de altas alcanzado» mientras se apuntan jugadores normales
+(en un club, por ejemplo), es lo primero que hay que revisar.
 
 ## Probarlo en tu equipo igual que en producción
 

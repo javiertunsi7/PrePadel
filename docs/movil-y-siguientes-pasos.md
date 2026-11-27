@@ -63,8 +63,8 @@ El backend no cambiaría: la API ya está separada.
 1. **Contenido validado.** Un fisioterapeuta revisa ejercicios, dosis, ilustraciones y los
    umbrales de la regla de dolor (`prepadel.pain.*`) y de riesgo (`RiskProfileService`).
    Lo hace en la pantalla `/revision` de la app, con la contraseña de
-   `PREPADEL_REVIEW_PASSWORD`: aprueba o pide cambios en cada ejercicio, rutina, programa y
-   regla, y firma con su nombre y colegiado. Cuando todo está aprobado y firmado, la app deja
+   `PREPADEL_REVIEW_PASSWORD`: aprueba o pide cambios en cada zona, ejercicio, rutina, programa
+   y regla (la de dolor, con los avisos que ve el jugador), y firma con su nombre y colegiado. Cuando todo está aprobado y firmado, la app deja
    de decir "borrador" y muestra su firma. Si una migración cambia después algo aprobado,
    vuelve a borrador solo. Los cambios que pida se aplican con una migración nueva. Los
    dibujos no se vigilan solos: si se cambia uno ya aprobado, hay que pedirle que lo mire.

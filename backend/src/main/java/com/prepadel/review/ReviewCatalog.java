@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import com.prepadel.content.BodyZone;
+import com.prepadel.content.BodyZoneRepository;
 import com.prepadel.content.Exercise;
 import com.prepadel.content.Program;
 import com.prepadel.content.ProgramRepository;
@@ -19,6 +21,7 @@ import com.prepadel.content.ProgramWeek;
 import com.prepadel.content.Routine;
 import com.prepadel.content.RoutineRepository;
 import com.prepadel.content.RoutineStep;
+import com.prepadel.pain.PainAlertService;
 import com.prepadel.pain.PainRules;
 import com.prepadel.risk.RiskProfileService;
 
@@ -36,12 +39,14 @@ public class ReviewCatalog {
 	public static final String PAIN_RULE = "rule:pain";
 	public static final String RISK_WEIGHTS = "rule:risk";
 
+	private final BodyZoneRepository zoneRepository;
 	private final RoutineRepository routineRepository;
 	private final ProgramRepository programRepository;
 	private final PainRules painRules;
 
-	public ReviewCatalog(RoutineRepository routineRepository, ProgramRepository programRepository,
-			PainRules painRules) {
+	public ReviewCatalog(BodyZoneRepository zoneRepository, RoutineRepository routineRepository,
+			ProgramRepository programRepository, PainRules painRules) {
+		this.zoneRepository = zoneRepository;
 		this.routineRepository = routineRepository;
 		this.programRepository = programRepository;
 		this.painRules = painRules;
@@ -51,8 +56,12 @@ public class ReviewCatalog {
 	@Transactional(readOnly = true)
 	public Map<String, String> currentHashes() {
 		Map<String, String> hashes = new LinkedHashMap<>();
-		hashes.put(PAIN_RULE, hash(painRules.consultScore(), painRules.persistentScore(), painRules.persistentDays()));
+		// Los umbrales y el texto de los dos avisos que ve el jugador.
+		hashes.put(PAIN_RULE, hash(painRules.consultScore(), painRules.persistentScore(), painRules.persistentDays(),
+				PainAlertService.HIGH_PAIN_MESSAGE, PainAlertService.PERSISTENT_PAIN_MESSAGE));
 		hashes.put(RISK_WEIGHTS, hash(RiskProfileService.describeWeights().toArray()));
+		zoneRepository.findAllByOrderBySortOrder()
+			.forEach(zone -> hashes.put("zone:" + zone.getCode(), hash(zone.getName(), zone.getTagline())));
 
 		List<Routine> routines = routineRepository.findAllWithSteps();
 		Map<String, Exercise> exercises = new LinkedHashMap<>();
@@ -93,6 +102,19 @@ public class ReviewCatalog {
 				hashes.put("program:" + program.getSlug(), hash(parts.toArray()));
 			});
 		return hashes;
+	}
+
+	/** Los dos avisos de dolor como los lee el jugador, con la primera zona y los umbrales de ahora. */
+	@Transactional(readOnly = true)
+	public List<String> painMessages() {
+		String zone = zoneRepository.findAllByOrderBySortOrder()
+			.stream()
+			.findFirst()
+			.map(BodyZone::getName)
+			.orElse("Zona");
+		return List.of(PainAlertService.HIGH_PAIN_MESSAGE.formatted(zone, painRules.consultScore()),
+				PainAlertService.PERSISTENT_PAIN_MESSAGE.formatted(zone, painRules.persistentDays(),
+						painRules.persistentScore()));
 	}
 
 	/** SHA-256 de las partes separadas por un carácter que no aparece en el contenido. */

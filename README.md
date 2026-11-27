@@ -108,8 +108,9 @@ los ejercicios). No son imágenes: cada ejercicio se describe con unas pocas pos
 ([engine.ts](frontend/src/illustrations/engine.ts)) calcula el movimiento. Pesan poco y
 funcionan sin cobertura.
 
-- Están dibujadas a partir del texto de cada ejercicio y, como el resto del contenido, las
-  tiene que revisar el fisioterapeuta.
+- Están dibujadas a partir del texto de cada ejercicio y el fisioterapeuta las revisa en
+  `/revision`, junto a cada ejercicio. A diferencia del resto del contenido, cambiar un dibujo
+  ya aprobado no devuelve la app a borrador: hay que pedirle que lo vuelva a mirar.
 - Cuando un ejercicio tenga `video_url`, la app enseña el vídeo en lugar del dibujo.
 - Para añadir o corregir una: edita sus posturas en `catalog.ts` y míralas en
   <http://localhost:5173/dev/ilustraciones> (solo existe en desarrollo; admite `?animadas`,

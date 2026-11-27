@@ -12,7 +12,9 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Aviso de calentamiento 30 minutos antes de cada partido, aunque la app esté cerrada. */
@@ -33,18 +35,25 @@ public class ReminderService {
 	/** Pasado este tiempo desde el partido, la suscripción guardada ya no hace falta y se borra. */
 	private static final Duration KEEP_AFTER_MATCH = Duration.ofHours(24);
 
-	/** Nadie marca un partido a más de una semana vista: la app deja elegir entre los próximos siete días. */
-	private static final Duration MAX_AHEAD = Duration.ofDays(7);
+	/**
+	 * Nadie marca un partido a más de una semana vista: la app deja elegir entre los próximos siete
+	 * días. El día de margen cubre la semana del cambio de hora, que dura una hora más (un semanal
+	 * puesto el sábado a las 19:45 para las 19:30 cae a 168 h 45 min), y un móvil con el reloj adelantado.
+	 */
+	private static final Duration MAX_AHEAD = Duration.ofDays(8);
 
 	private static final ZoneId DEFAULT_ZONE = ZoneId.of("Europe/Madrid");
 
 	private final MatchReminderRepository repository;
 	private final PushGateway gateway;
+	private final TransactionTemplate transaction;
 	private final Clock clock;
 
-	public ReminderService(MatchReminderRepository repository, PushGateway gateway, Clock clock) {
+	public ReminderService(MatchReminderRepository repository, PushGateway gateway,
+			PlatformTransactionManager transactionManager, Clock clock) {
 		this.repository = repository;
 		this.gateway = gateway;
+		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
 
@@ -92,7 +101,6 @@ public class ReminderService {
 		}
 	}
 
-	@Transactional
 	@Scheduled(fixedDelayString = "${prepadel.push.check-every:PT30S}", initialDelayString = "PT30S")
 	public void sendDueOnSchedule() {
 		if (gateway.enabled()) {
@@ -100,25 +108,35 @@ public class ReminderService {
 		}
 	}
 
-	/** Envía los avisos de los partidos que empiezan en media hora o menos. Devuelve cuántos ha entregado. */
-	@Transactional
+	/**
+	 * Envía los avisos de los partidos que empiezan en media hora o menos. Devuelve cuántos ha entregado.
+	 *
+	 * Los envíos van fuera de toda transacción: cada uno es una llamada a internet de hasta unos 25 s, y
+	 * dentro de una tendría ocupada una conexión de la base de datos todo ese tiempo. Cada aviso se marca
+	 * como enviado justo antes de mandarlo, solo si sigue pendiente y a la misma hora: si el jugador lo
+	 * quita o le cambia la hora mientras salen los demás, ese se salta y los ya enviados no se repiten.
+	 */
 	public int sendDue() {
 		Instant now = clock.instant();
-		repository.findByWeeklyTrueAndMatchAtLessThanEqual(now).forEach(reminder -> reminder.rollToNextWeekAfter(now));
-		repository.deleteByWeeklyFalseAndMatchAtLessThan(now.minus(KEEP_AFTER_MATCH));
-
-		List<MatchReminder> due = repository.findBySentAtIsNullAndMatchAtGreaterThanAndMatchAtLessThanEqual(now,
-				now.plus(LEAD));
+		List<MatchReminder> due = transaction.execute(status -> {
+			repository.findByWeeklyTrueAndMatchAtLessThanEqual(now)
+				.forEach(reminder -> reminder.rollToNextWeekAfter(now));
+			repository.deleteByWeeklyFalseAndMatchAtLessThan(now.minus(KEEP_AFTER_MATCH));
+			return repository.findBySentAtIsNullAndMatchAtGreaterThanAndMatchAtLessThanEqual(now, now.plus(LEAD));
+		});
 		int delivered = 0;
 		for (MatchReminder reminder : due) {
+			if (repository.markSentIfPending(reminder.getPlayerId(), reminder.getId(), reminder.getMatchAt(),
+					now) == 0) {
+				continue;
+			}
 			switch (gateway.send(reminder, payload(reminder.getMatchAt(), now))) {
-				case DELIVERED -> {
-					reminder.markSent(now);
-					delivered++;
+				case DELIVERED -> delivered++;
+				case GONE -> repository.deleteSubscription(reminder.getPlayerId(), reminder.getId(),
+						reminder.getEndpoint());
+				// Un fallo no se reintenta (ya está marcado): un aviso que llega tarde o repetido molesta más que ayuda.
+				case FAILED -> {
 				}
-				case GONE -> repository.delete(reminder);
-				// Un fallo no se reintenta: un aviso que llega tarde o repetido molesta más que ayuda.
-				case FAILED -> reminder.markSent(now);
 			}
 		}
 		return delivered;

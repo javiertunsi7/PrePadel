@@ -167,11 +167,37 @@ describe('pantalla de rutina', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Codo: dolor de 8/10');
     await user.click(screen.getByRole('button', { name: 'Empezar' }));
     expect(screen.queryByRole('timer')).not.toBeInTheDocument();
-    expect(screen.getByText(/¿Quieres empezar igualmente\?/)).toBeInTheDocument();
+    expect(screen.getByText(/no contará para el programa\. ¿Quieres empezar igualmente\?/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Sí, empezar igualmente' }));
     expect(screen.getByText('Prepárate')).toBeInTheDocument();
     expect(screen.getByRole('timer')).toHaveTextContent('5');
+  });
+
+  it('una sesión hecha igualmente con el programa en pausa dice al final que no cuenta', async () => {
+    const user = userEvent.setup();
+    const enrollment = {
+      programSlug: 'codo-de-padel',
+      currentWeek: 1,
+      totalWeeks: 2,
+      sessionsDoneThisWeek: 1,
+      sessionsPerWeek: 3,
+      routineSlug: 'codo-semana-1',
+      completed: false,
+      startedAt: '2026-11-01T10:00:00Z',
+    };
+    renderRoutine(await storeWithState(playerState({ enrollment, alerts: [elbowStop] })), 'codo-semana-1');
+
+    await user.click(screen.getByRole('button', { name: 'Empezar' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, empezar igualmente' }));
+    const skip = screen.getByRole('button', { name: 'Saltar al siguiente ejercicio' });
+    await user.click(skip); // cuenta atrás -> ejercicio 1
+    await user.click(skip); // -> ejercicio 2
+    await user.click(skip); // -> final
+
+    expect(await screen.findByRole('heading', { name: '¡Rutina hecha!' })).toBeInTheDocument();
+    expect(screen.getByText('Programa en pausa por el dolor: esta sesión no cuenta.')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /sesiones esta semana/ })).not.toBeInTheDocument();
   });
 
   it('con ese aviso, decir que no vuelve atrás sin empezar', async () => {

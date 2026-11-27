@@ -6,13 +6,13 @@ import com.prepadel.pain.PainRequest;
 import com.prepadel.pain.PainService;
 import com.prepadel.progress.AbandonmentRequest;
 import com.prepadel.progress.CompletionRequest;
+import com.prepadel.progress.EnrollmentRequest;
 import com.prepadel.progress.ProgressService;
 import com.prepadel.reminder.MatchRequest;
 import com.prepadel.reminder.ReminderRequest;
 import com.prepadel.reminder.ReminderService;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -33,9 +33,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class PlayerController {
 
 	public record RegistrationResponse(String token, PlayerState state) {
-	}
-
-	public record EnrollmentRequest(@NotBlank String programSlug) {
 	}
 
 	private final PlayerService playerService;
@@ -86,7 +83,7 @@ public class PlayerController {
 
 	@PostMapping("/me/enrollment")
 	public PlayerState enroll(@CurrentPlayer Player player, @Valid @RequestBody EnrollmentRequest request) {
-		progressService.enroll(player.getId(), request.programSlug());
+		progressService.enroll(player.getId(), request);
 		return stateService.stateOf(player);
 	}
 

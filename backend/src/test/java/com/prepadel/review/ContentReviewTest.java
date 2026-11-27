@@ -67,13 +67,43 @@ class ContentReviewTest {
 			.andExpect(jsonPath("$.approved").value(0))
 			.andExpect(jsonPath("$.items[0].key").value("rule:pain"))
 			.andExpect(jsonPath("$.items[1].key").value("rule:risk"))
-			.andExpect(jsonPath("$.items[2].key").value(org.hamcrest.Matchers.startsWith("exercise:")))
+			.andExpect(jsonPath("$.items[2].key").value("zone:ELBOW"))
 			.andExpect(jsonPath("$.items[0].state").value("PENDING"))
-			.andExpect(jsonPath("$.riskWeights[0]").value("Cada punto de dolor actual (0 a 10) suma 7 puntos."));
+			.andExpect(jsonPath("$.riskWeights[0]").value("Cada punto de dolor actual (0 a 10) suma 7 puntos."))
+			// Los avisos de dolor se revisan con la regla, tal y como los lee el jugador.
+			.andExpect(jsonPath("$.painMessages[0]").value(
+					"Codo: dolor de 7/10. Para el programa y consulta con un fisioterapeuta o médico antes de seguir."))
+			.andExpect(jsonPath("$.painMessages[1]").value(org.hamcrest.Matchers.startsWith("Codo: llevas al menos 10 días")));
 
 		List<String> keys = keys();
-		assertThat(keys).anyMatch(key -> key.startsWith("routine:")).anyMatch(key -> key.startsWith("program:"));
+		assertThat(keys).contains("zone:ELBOW", "zone:SHOULDER", "zone:KNEE")
+			.anyMatch(key -> key.startsWith("exercise:"))
+			.anyMatch(key -> key.startsWith("routine:"))
+			.anyMatch(key -> key.startsWith("program:"));
 		assertThat(keys).doesNotHaveDuplicates();
+	}
+
+	@Test
+	void changingTheTextOfAnApprovedZoneAlsoPutsTheContentBackToDraft() throws Exception {
+		mvc.perform(put("/api/review/reviewer").header(HttpHeaders.AUTHORIZATION, basic("clave-del-fisio"))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\": \"Ana Ruiz\"}")).andExpect(status().isOk());
+		for (String key : keys()) {
+			judge(key, "APPROVED", null);
+		}
+		assertThat(publicStatus()).isEqualTo("REVIEWED");
+
+		String original = jdbc.queryForObject("select tagline from body_zone where code = 'KNEE'", String.class);
+		try {
+			jdbc.update("update body_zone set tagline = ? where code = 'KNEE'", original + " Sin dolor.");
+			service.refreshOnStartup();
+
+			assertThat(publicStatus()).isEqualTo("DRAFT");
+			mvc.perform(get("/api/review").header(HttpHeaders.AUTHORIZATION, basic("clave-del-fisio")))
+				.andExpect(jsonPath("$.items[?(@.key == 'zone:KNEE')].outdated").value(true));
+		} finally {
+			jdbc.update("update body_zone set tagline = ? where code = 'KNEE'", original);
+		}
 	}
 
 	@Test
